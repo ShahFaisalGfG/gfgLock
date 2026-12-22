@@ -1,0 +1,10 @@
+# Wrapper scripts keep the line endings their shells need on every platform.
+gradlew text eol=lf
+*.bat text eol=crlf
+gradle/wrapper/gradle-wrapper.jar binary
+# The vectors and the case folding table are compared byte for byte with what
+# scripts/make_test_vectors.py writes (--check in CI), so git never converts their line endings.
+format/src/test/resources/vectors/** -text
+format/src/main/resources/**/casefold.txt -text
+# The Argon2 reference code stays as its authors wrote it.
+argon2/src/main/cpp/phc-argon2/** -text

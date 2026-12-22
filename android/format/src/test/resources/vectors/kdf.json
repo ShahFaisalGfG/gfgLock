@@ -1,0 +1,234 @@
+{
+ "argon2id": [
+  {
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "key": "af93e3a7870ed4f308194aad1cabe1228c97bc4c47fb4f54f853c793609eb4aa",
+   "password": "T3st!P@ss#2025_gfg",
+   "salt": "56f8f6b9b81d416493005c8e3b16e14e"
+  },
+  {
+   "kdf": {
+    "iterations": 2,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "key": "8cc5e816cffadd2277568ffb42ab4ec86b8542b87a4971ac65c26724bb08c36f",
+   "password": "",
+   "salt": "dfc36d513e5be05328e937e490e635bb"
+  },
+  {
+   "kdf": {
+    "iterations": 1,
+    "lanes": 4,
+    "memory_kib": 256
+   },
+   "key": "470b810656565624ed279cfb98b06e9625b84618afdfafbcc42426f3dff2f5b9",
+   "password": "caf\u00e9",
+   "salt": "f7d2def2f981909c56df12ac9aad2636"
+  },
+  {
+   "kdf": {
+    "iterations": 3,
+    "lanes": 4,
+    "memory_kib": 1024
+   },
+   "key": "58072e74f50ea6c433e2d1abd28a9092776d6f2661aac2a93e2bcf97218c416d",
+   "password": "cafe\u0301",
+   "salt": "32237f7a27419d1bec8c9f4d7eb23917"
+  },
+  {
+   "kdf": {
+    "iterations": 1,
+    "lanes": 4,
+    "memory_kib": 32
+   },
+   "key": "07c68c75375d3783fa78935ad09cb1c05c07a1c0d1c4e645434144a90d4ae4b4",
+   "password": "\u1100\u1161\u11a8",
+   "salt": "3e0c711d45e3bde799241651f1db760c"
+  },
+  {
+   "kdf": {
+    "iterations": 3,
+    "lanes": 4,
+    "memory_kib": 262144
+   },
+   "key": "65878c93d40f726d0c48259132279fcc5172174c1febf2742e7d17caef76ce95",
+   "password": "T3st!P@ss#2025_gfg",
+   "salt": "a868ddfaabe3c427eacfc6a09de4e8a9"
+  }
+ ],
+ "hkdf": [
+  {
+   "ikm": "6c43d0ec1b72b81bfdb496f23fe572b0d09470a4c5e102dba8ec35bfcff9dc95",
+   "info": "6c6162656c",
+   "key": "013b599c022e9f84b4ff7a0a97bff365f7626f0cffaefd7cf5d5f024ab0a5694",
+   "salt": null
+  },
+  {
+   "ikm": "397932e6835265cc85b78f09c522eedb1c40e6e165e1c3078d66e7b0b70ea645",
+   "info": "78",
+   "key": "1fe0b4448a6bc472cec4d73c094438716e0d1ee49149eca071c7147e0589063f",
+   "salt": ""
+  },
+  {
+   "ikm": "08fbf86e5f559d1ab1905fe747f6553fd8422ebf0ad471d84a7d6885d299a5f9",
+   "info": "6766674c6f636b2076322066696c65206b657901",
+   "key": "52f7cee8ce2e2c436ecffd55ad67b0185a16696a46be29d0a16a8d4a13a62857",
+   "salt": "87d5016e3571866d36a6a6af974d321f"
+  },
+  {
+   "ikm": "29adb424533bf8c4dc02f2dd68dc63d8a1fb4ec5fe5d6d7bb307dd70837495b0",
+   "info": "",
+   "key": "c21f906c41a1d8b2ff4816714a943304cfa267c042c101b28cf6b2e904f1cf50",
+   "salt": "21f63bc5a9a798971f1bfe3bdb62d3279a412973b7e18f703345f7ee4eeae6d1"
+  }
+ ],
+ "kdf_limits": [
+  {
+   "error": "",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   }
+  },
+  {
+   "error": "unsupported key derivation memory",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 7
+   }
+  },
+  {
+   "error": "unsupported key derivation memory",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 4,
+    "memory_kib": 31
+   }
+  },
+  {
+   "error": "",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 4,
+    "memory_kib": 32
+   }
+  },
+  {
+   "error": "",
+   "kdf": {
+    "iterations": 10,
+    "lanes": 16,
+    "memory_kib": 1048576
+   }
+  },
+  {
+   "error": "unsupported key derivation memory",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 1048577
+   }
+  },
+  {
+   "error": "unsupported key derivation iterations",
+   "kdf": {
+    "iterations": 0,
+    "lanes": 1,
+    "memory_kib": 64
+   }
+  },
+  {
+   "error": "unsupported key derivation iterations",
+   "kdf": {
+    "iterations": 11,
+    "lanes": 1,
+    "memory_kib": 64
+   }
+  },
+  {
+   "error": "unsupported key derivation lanes",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 0,
+    "memory_kib": 64
+   }
+  },
+  {
+   "error": "unsupported key derivation lanes",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 17,
+    "memory_kib": 1024
+   }
+  }
+ ],
+ "password_bytes": [
+  {
+   "nfc_utf8": "54337374215040737323323032355f676667",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "nfc_utf8": "",
+   "password": ""
+  },
+  {
+   "nfc_utf8": "636166c3a9",
+   "password": "caf\u00e9"
+  },
+  {
+   "nfc_utf8": "636166c3a9",
+   "password": "cafe\u0301"
+  },
+  {
+   "nfc_utf8": "eab081",
+   "password": "\u1100\u1161\u11a8"
+  },
+  {
+   "nfc_utf8": "eab081",
+   "password": "\uac01"
+  },
+  {
+   "nfc_utf8": "7061207373c2a0776f7264",
+   "password": "pa ss\u00a0word"
+  },
+  {
+   "nfc_utf8": "f09f9492206c6f636b",
+   "password": "\ud83d\udd12 lock"
+  },
+  {
+   "nfc_utf8": "c385206f686d20cea9",
+   "password": "\u212b ohm \u2126"
+  },
+  {
+   "nfc_utf8": "efac81",
+   "password": "\ufb01"
+  }
+ ],
+ "pbkdf2": [
+  {
+   "iterations": 200000,
+   "key": "b12e3f74ec2d653a1cccf565871c757dd8fda3778542f75d74cb5aa110723f53",
+   "password": "T3st!P@ss#2025_gfg",
+   "salt": "c77408d43ef244cc29329a9541dcdb7d"
+  },
+  {
+   "iterations": 200000,
+   "key": "34b1417e50eae9de365808613fa2f65897fd5b7f47c1f9658a6ee7bfbd9534aa",
+   "password": "caf\u00e9",
+   "salt": "6d27c25535d431c87fda0ecac5a3c3de"
+  },
+  {
+   "iterations": 200000,
+   "key": "01e7401a1d9ba39db3b2711e1b9fff0ad7a073a846a4e24a1a7deef679754674",
+   "password": "",
+   "salt": "a60ed330543c11d975e722051a532201"
+  }
+ ]
+}

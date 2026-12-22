@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- gfgLock's deep navy dark background (ui/Theme.kt), so a dark launch never flashes. -->
+    <color name="window_background">#FF0A1222</color>
+</resources>

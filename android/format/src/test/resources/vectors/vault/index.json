@@ -1,0 +1,104 @@
+{
+ "children": {
+  "": [
+   "Papers",
+   "\u00c9t\u00e9"
+  ],
+  "Papers": [
+   "sub",
+   "a.txt",
+   "STRASSE.txt"
+  ],
+  "papers/SUB": [
+   "b.bin"
+  ],
+  "\u00e9t\u00e9": [
+   "\u00e9t\u00e9.txt"
+  ]
+ },
+ "entries": [
+  {
+   "attributes": 0,
+   "ctime_ns": 2,
+   "file_id": "",
+   "kind": "dir",
+   "mtime_ns": 1,
+   "path": "Papers",
+   "size": 0,
+   "version": 0
+  },
+  {
+   "attributes": 0,
+   "ctime_ns": 2,
+   "file_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "kind": "file",
+   "mtime_ns": 1,
+   "path": "Papers/a.txt",
+   "size": 10,
+   "version": 1
+  },
+  {
+   "attributes": 0,
+   "ctime_ns": 8,
+   "file_id": "cccccccccccccccccccccccccccccccc",
+   "kind": "file",
+   "mtime_ns": 7,
+   "path": "Papers/STRASSE.txt",
+   "size": 30,
+   "version": 3
+  },
+  {
+   "attributes": 0,
+   "ctime_ns": 10,
+   "file_id": "",
+   "kind": "dir",
+   "mtime_ns": 9,
+   "path": "Papers/sub",
+   "size": 0,
+   "version": 0
+  },
+  {
+   "attributes": 0,
+   "ctime_ns": 10,
+   "file_id": "dddddddddddddddddddddddddddddddd",
+   "kind": "file",
+   "mtime_ns": 9,
+   "path": "Papers/sub/b.bin",
+   "size": 40,
+   "version": 1
+  },
+  {
+   "attributes": 0,
+   "ctime_ns": 12,
+   "file_id": "",
+   "kind": "dir",
+   "mtime_ns": 11,
+   "path": "\u00c9t\u00e9",
+   "size": 0,
+   "version": 0
+  },
+  {
+   "attributes": 1,
+   "ctime_ns": 12,
+   "file_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "kind": "file",
+   "mtime_ns": 11,
+   "path": "\u00c9t\u00e9/\u00e9t\u00e9.txt",
+   "size": 50,
+   "version": 4
+  }
+ ],
+ "generation": 1,
+ "index_body": "{\"entries\":[{\"path\":\"Papers\",\"kind\":\"dir\",\"file_id\":\"\",\"size\":0,\"mtime_ns\":1,\"ctime_ns\":2,\"attributes\":0,\"version\":0},{\"path\":\"Papers/a.txt\",\"kind\":\"file\",\"file_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"size\":10,\"mtime_ns\":1,\"ctime_ns\":2,\"attributes\":0,\"version\":1},{\"path\":\"Papers/STRASSE.txt\",\"kind\":\"file\",\"file_id\":\"cccccccccccccccccccccccccccccccc\",\"size\":30,\"mtime_ns\":7,\"ctime_ns\":8,\"attributes\":0,\"version\":3},{\"path\":\"Papers/sub\",\"kind\":\"dir\",\"file_id\":\"\",\"size\":0,\"mtime_ns\":9,\"ctime_ns\":10,\"attributes\":0,\"version\":0},{\"path\":\"Papers/sub/b.bin\",\"kind\":\"file\",\"file_id\":\"dddddddddddddddddddddddddddddddd\",\"size\":40,\"mtime_ns\":9,\"ctime_ns\":10,\"attributes\":0,\"version\":1},{\"path\":\"\u00c9t\u00e9\",\"kind\":\"dir\",\"file_id\":\"\",\"size\":0,\"mtime_ns\":11,\"ctime_ns\":12,\"attributes\":0,\"version\":0},{\"path\":\"\u00c9t\u00e9/\u00e9t\u00e9.txt\",\"kind\":\"file\",\"file_id\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"size\":50,\"mtime_ns\":11,\"ctime_ns\":12,\"attributes\":1,\"version\":4}]}",
+ "journal_good_length": 1165,
+ "key": "59d694662295992a6eec8a0a53442ff7ad2f15b512a15f0973f21c3ed02009a3",
+ "unique_path": {
+  ".hidden": ".hidden",
+  "Papers/Stra\u00dfe.txt": "Papers/Stra\u00dfe (2).txt",
+  "Papers/a.txt": "Papers/a (2).txt",
+  "Papers/sub": "Papers/sub (2)",
+  "new.txt": "new.txt",
+  "papers/A.TXT": "papers/A (2).TXT"
+ },
+ "vault_id": "9fbf08c1f27bfb3a1d4c7b2d37608373"
+}
