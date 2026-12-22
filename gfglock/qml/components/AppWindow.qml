@@ -5,14 +5,20 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
 
-// Shared chrome for every window: theme, frameless border, title bar, edge resizing, centering.
-// Children are placed below the title bar and should fill their parent.
+// Shared chrome for every window: theme, title bar, centering, and the frame. On Windows the frame
+// is Windows' own (ui/window_chrome.py: shadow, rounded corners, snapping, Snap Layouts, and Mica
+// behind a transparent window where Windows has it); elsewhere (tests) QML draws a border and its
+// own resize handles. Children are placed below the title bar and should fill their parent.
 ApplicationWindow {
     id: win
 
     default property alias content: body.data
     property alias titleActions: titleBar.actions
     property bool showMaximize: true
+    // Windows draws the frame (see ui/window_chrome.py); false off Windows and offscreen.
+    readonly property bool nativeFrame: typeof windowChrome !== "undefined" && windowChrome.active
+    readonly property bool mica: win.nativeFrame && windowChrome.mica
+
     // The free area (no taskbar) of the screen under `target`'s centre (a window; this one by
     // default). The window opens centred in that area, fits inside it, and maximizes to it. It
     // comes from appController.availableGeometry(x, y) when the app has one; otherwise a single
@@ -40,7 +46,7 @@ ApplicationWindow {
     }
 
     flags: Qt.FramelessWindowHint | Qt.Window
-    color: Theme.background
+    color: win.mica ? "transparent" : Theme.background
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontBody
 
@@ -57,15 +63,34 @@ ApplicationWindow {
         property: "dark"
         value: appController.currentTheme === "dark"
     }
+    Binding {
+        target: Theme
+        property: "motion"
+        value: appController.animations
+    }
 
-    // Follow a Windows light/dark switch whenever the window regains focus.
+    // Follow a Windows light/dark or animation switch whenever the window regains focus.
     onActiveChanged: if (active) appController.detectTheme()
 
-    Component.onCompleted: win.placeOnScreen()
+    Component.onCompleted: {
+        if (win.nativeFrame) {
+            windowChrome.attach(win)
+            windowChrome.setDark(win, Theme.dark)
+        }
+        win.placeOnScreen()
+    }
+    // Changing a window's flags resets its frame styles.
+    onFlagsChanged: if (win.nativeFrame) windowChrome.attach(win)
+
+    Connections {
+        target: Theme
+        enabled: win.nativeFrame
+        function onDarkChanged() { windowChrome.setDark(win, Theme.dark) }
+    }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: win.nativeFrame ? 0 : 1
         spacing: 0
 
         TitleBar {
@@ -75,6 +100,8 @@ ApplicationWindow {
             maximizedArea: () => win.screenArea()
             title: win.title
             showMaximize: win.showMaximize
+            nativeFrame: win.nativeFrame
+            mica: win.mica
         }
 
         Item {
@@ -86,6 +113,7 @@ ApplicationWindow {
 
     Rectangle {
         anchors.fill: parent
+        visible: !win.nativeFrame
         color: "transparent"
         border.width: 1
         border.color: Theme.borderStrong
@@ -94,6 +122,6 @@ ApplicationWindow {
 
     ResizeHandles {
         window: win
-        visible: !titleBar.maximized
+        visible: !win.nativeFrame && !titleBar.maximized
     }
 }

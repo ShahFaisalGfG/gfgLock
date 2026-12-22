@@ -21,6 +21,7 @@ portable exe carries it inside itself.
 | [PyCryptodome](https://github.com/Legrandin/pycryptodome) | BSD-2-Clause, parts public domain | `licenses/pycryptodome/LICENSE.txt` | Python fallback ChaCha20-Poly1305 |
 | [PyInstaller](https://github.com/pyinstaller/pyinstaller) bootloader | GPL-2.0-or-later with the bootloader exception, which allows distributing it with any program | `licenses/PyInstaller/COPYING.txt` | Starting the bundled app |
 | Microsoft Visual C++ runtime and Universal C Runtime | Microsoft's redistribution terms | See below | Running the compiled parts |
+| [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), cut down to the icons the app draws | MIT | `licenses/FluentSystemIcons/LICENSE.txt` | The outlined and filled icons of the tabs, Preferences sections, and Show the password |
 
 ## Qt and PySide6 (LGPL-3.0)
 

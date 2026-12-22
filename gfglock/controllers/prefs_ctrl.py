@@ -19,6 +19,7 @@ from gfglock.config.defaults import (
     ReadSizeDefaults,
     ThemeDefaults,
     UpdateDefaults,
+    VaultDefaults,
     thread_limit,
 )
 from gfglock.core.file_ops import EXTENSIONS
@@ -162,6 +163,36 @@ class PrefsController(QObject):
         """True when a new version downloads in the background and installs on close (default on)."""
         return self._get("advanced", "auto_install_updates", default=UpdateDefaults.AUTO_INSTALL)
 
+    @Property(bool, notify=settingsChanged)
+    def allowMeteredUpdates(self) -> bool:
+        """True when automatic updates may download over a metered connection (default off)."""
+        return self._get("advanced", "allow_metered_updates", default=UpdateDefaults.ALLOW_METERED)
+
+    @Property(str, notify=settingsChanged)
+    def vaultOpenMode(self) -> str:
+        """How vaults open unless a vault chooses for itself: "drive" or "copies"."""
+        return self._get("vaults", "open_mode", default=VaultDefaults.OPEN_MODE)
+
+    @Property(int, notify=settingsChanged)
+    def vaultAutoLock(self) -> int:
+        """Minutes without use before an open vault locks (0 never)."""
+        return self._get("vaults", "auto_lock_minutes", default=VaultDefaults.AUTO_LOCK_MINUTES)
+
+    @Property(bool, notify=settingsChanged)
+    def vaultLockOnSession(self) -> bool:
+        """True when Windows locking, sleeping, or signing out locks every vault."""
+        return self._get("vaults", "lock_on_session", default=VaultDefaults.LOCK_ON_SESSION)
+
+    @Property(str, notify=settingsChanged)
+    def vaultDriveLetter(self) -> str:
+        """The drive letter a vault tries first."""
+        return self._get("vaults", "drive_letter", default=VaultDefaults.DRIVE_LETTER)
+
+    @Property(list, constant=True)
+    def driveLetterOptions(self) -> list:
+        """{label, code} entries for the drive letter combo box (D: to Z:)."""
+        return [{"label": f"{chr(c)}:", "code": chr(c)} for c in range(ord("D"), ord("Z") + 1)]
+
     @Property(int, constant=True)
     def cpuCount(self) -> int:
         """Logical CPU threads on this machine; the thread lists offer 1 up to this."""
@@ -298,9 +329,9 @@ class PrefsController(QObject):
         """Stop background work before the app exits."""
         self.cancelReadSizeTest()
 
-    def _on_run_busy(self, busy: bool) -> None:
+    def _on_run_busy(self) -> None:
         """A run that starts during the speed test would skew its timings, so the test stops."""
-        if busy and self._read_size_test is not None:
+        if self._read_size_test is not None and any(bool(run.busy) for run in self._runs):
             self._stopped_by_run = True
             self._read_size_test.cancel()
 

@@ -10,14 +10,22 @@ from PySide6.QtGui import QGuiApplication
 from gfglock.config.defaults import AppInfo, UpdateInfo
 from gfglock.core import passwords
 from gfglock.core.file_ops import ENCRYPTED_EXTS
+from gfglock.services import notifier
 from gfglock.utils.settings import load_settings, take_read_error
 
 _SETTINGS_RESET = "Your preferences file couldn't be read, so the defaults are in use."
 _VK_CAPITAL = 0x14
+# SystemParametersInfoW: whether Windows animates (Settings > Accessibility > Visual effects >
+# Animation effects).
+_SPI_GETCLIENTAREAANIMATION = 0x1042
 
-_GetKeyState = ctypes.WinDLL("user32").GetKeyState
+_user32 = ctypes.WinDLL("user32")
+_GetKeyState = _user32.GetKeyState
 _GetKeyState.argtypes = [ctypes.c_int]
 _GetKeyState.restype = ctypes.c_short
+_SystemParametersInfoW = _user32.SystemParametersInfoW
+_SystemParametersInfoW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+_SystemParametersInfoW.restype = ctypes.c_int
 
 
 def _detect_system_theme() -> str:
@@ -33,10 +41,19 @@ def _detect_system_theme() -> str:
         return "light"
 
 
+def _system_animations() -> bool:
+    """False while Windows' Animation effects setting is off; the app's controls then don't move."""
+    enabled = ctypes.c_int(1)
+    if not _SystemParametersInfoW(_SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(enabled), 0):
+        return True
+    return bool(enabled.value)
+
+
 class AppController(QObject):
     """Exposes app-wide state and actions to QML."""
 
     themeChanged = Signal(str)
+    animationsChanged = Signal()
     # (mode, paths): files opened from Explorer or passed on by a second launch. The window
     # switches to that mode's tab and adds them.
     filesOpened = Signal(str, list)
@@ -50,6 +67,8 @@ class AppController(QObject):
         super().__init__(parent)
         raw = load_settings().get("theme", "system")
         self._theme = _detect_system_theme() if raw == "system" else raw
+        self._animations = _system_animations()
+        self._notifications = notifier.notifications()
 
     # ── Properties ──────────────────────────────────────────────────────────
 
@@ -57,6 +76,11 @@ class AppController(QObject):
     def currentTheme(self) -> str:
         """Current resolved theme name ("light" or "dark")."""
         return self._theme
+
+    @Property(bool, notify=animationsChanged)
+    def animations(self) -> bool:
+        """False while Windows' Animation effects setting is off (Theme.motion follows it)."""
+        return self._animations
 
     @Property(str, constant=True)
     def appVersion(self) -> str:
@@ -93,6 +117,11 @@ class AppController(QObject):
         """Where to report a problem."""
         return UpdateInfo.ISSUES_URL
 
+    @Property(QObject, constant=True)
+    def notifications(self) -> QObject:
+        """The desktop notifications (services/notifier.py) the window shows on its NotificationCard."""
+        return self._notifications
+
     @Property(list, constant=True)
     def encryptedExtensions(self) -> list:
         """The extensions of gfgLock's encrypted files, sorted (".gfgcha", ".gfglck", ".gfglock")."""
@@ -102,10 +131,14 @@ class AppController(QObject):
 
     @Slot()
     def detectTheme(self) -> None:
-        """Re-detect the theme (a window regained focus, or Preferences saved a new one) and emit
-        themeChanged if it changed."""
+        """Re-detect the theme and Windows' Animation effects setting (a window regained focus, or
+        Preferences saved a new theme), and say which changed."""
         raw = load_settings().get("theme", "system")
         self._set_theme(_detect_system_theme() if raw == "system" else raw)
+        animations = _system_animations()
+        if animations != self._animations:
+            self._animations = animations
+            self.animationsChanged.emit()
 
     @Slot(str, list)
     def openFiles(self, mode: str, paths: list) -> None:

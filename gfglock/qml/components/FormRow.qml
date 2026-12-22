@@ -53,7 +53,7 @@ GridLayout {
             Layout.preferredWidth: 1
             visible: row.hint.length > 0
             text: row.hint
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             color: Theme.textMuted
             wrapMode: Text.WordWrap

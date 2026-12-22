@@ -59,8 +59,8 @@ Rectangle {
 
     Connections {
         target: bar.controller
-        function onBusyChanged(busy) {
-            if (busy) {
+        function onBusyChanged() {
+            if (bar.controller.busy) {
                 bar._startedAt = Date.now()
                 bar._elapsed = 0
             }
@@ -139,7 +139,7 @@ Rectangle {
                     visible: bar.busy
                     text: Math.round(bar.controller.progress * 100) + "%  ·  " + bar._clock(bar._elapsed)
                         + (bar.controller.timeLeft ? "  ·  " + bar.controller.timeLeft : "")
-                    font.family: Theme.fontFamily
+                    font.family: Theme.fontFamilySmall
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textMuted
                 }
@@ -204,7 +204,7 @@ Rectangle {
             text: bar.controller.cancelling ? "Stopping..." : "Cancel"
             iconName: "stop"
             enabled: !bar.controller.cancelling
-            toolTipText: "Stop now; files in progress are left unchanged and finished files stay done (Esc)"
+            toolTipText: "Files in progress stay unchanged (Esc)"
             onClicked: bar.controller.cancel()
         }
 
@@ -223,7 +223,6 @@ Rectangle {
             text: bar.queue.runnableCount > 0 ? bar.startText + " (" + bar.queue.runnableCount + ")" : bar.startText
             iconName: bar.startIcon
             enabled: bar.blocker.length === 0
-            toolTipText: bar.startText + " the files in the list (Ctrl+Enter)"
             onClicked: bar.startRequested()
         }
     }

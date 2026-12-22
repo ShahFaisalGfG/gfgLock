@@ -53,7 +53,7 @@ Rectangle {
         Text {
             textFormat: Text.PlainText
             text: badge.text
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             font.weight: Font.DemiBold
             color: badge._fg

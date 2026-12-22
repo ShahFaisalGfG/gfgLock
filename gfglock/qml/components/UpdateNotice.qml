@@ -16,6 +16,8 @@ Rectangle {
     // What installing now would interrupt, added to Restart now's tooltip (gfgShield: the windows
     // protected by hand lose their protection when the app restarts). "" adds nothing.
     property string restartNote: ""
+    // What Restart now waits for, shown beside it while it waits: a disabled button shows no tooltip.
+    property string waitNote: "Available once the current work finishes"
 
     readonly property string status: notice.controller ? notice.controller.status : "idle"
     readonly property bool _problem: notice.status === "error" || notice.status === "failed"
@@ -25,15 +27,18 @@ Rectangle {
     readonly property string _exitWord: notice.controller ? notice.controller.exitWord : "close"
 
     visible: notice.controller !== null && notice.controller.bannerVisible
-    implicitHeight: row.implicitHeight + 2 * Theme.spaceXs
+    // Room around its buttons, so they never touch the notice's edge (as WarningNotice).
+    implicitHeight: row.implicitHeight + 2 * Theme.spaceSm
     radius: Theme.radius
     color: notice._problem ? Theme.dangerSoft : Theme.accentSoft
+    border.width: 1
+    border.color: Qt.alpha(notice._problem ? Theme.danger : Theme.accent, 0.25)
 
     RowLayout {
         id: row
         anchors.fill: parent
-        anchors.leftMargin: Theme.spaceSm
-        anchors.rightMargin: Theme.spaceXs
+        anchors.leftMargin: Theme.spaceMd
+        anchors.rightMargin: Theme.spaceSm
         spacing: Theme.spaceSm
 
         Icon {
@@ -48,7 +53,7 @@ Rectangle {
             text: notice.controller ? notice.controller.message : ""
             elide: Text.ElideRight
             maximumLineCount: 1
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             color: Theme.text
             Accessible.role: Accessible.StaticText
@@ -71,7 +76,7 @@ Rectangle {
             textFormat: Text.PlainText
             visible: notice._downloading
             text: notice.controller ? notice.controller.progressText : ""
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             color: Theme.textMuted
         }
@@ -86,23 +91,30 @@ Rectangle {
                 : "Open the download page in your browser"
             onClicked: notice.controller.download()
         }
+        Text {
+            textFormat: Text.PlainText
+            visible: notice._waiting && !restartButton.enabled
+            text: notice.waitNote
+            font.family: Theme.fontFamilySmall
+            font.pixelSize: Theme.fontCaption
+            color: Theme.textMuted
+        }
         AppButton {
+            id: restartButton
             visible: notice._waiting
             kind: "primary"
             compact: true
             text: notice.status === "failed" ? "Install now" : "Restart now"
             iconName: "sync"
             enabled: notice.controller ? notice.controller.canRestart : false
-            toolTipText: (enabled ? "Close the app, install the update, and start the new version"
-                                  : "Available once the current work finishes")
-                + (notice.restartNote ? ". " + notice.restartNote : "")
+            toolTipText: "Close the app, install the update, and start the new version"
+                + (notice.restartNote ? "; " + notice.restartNote : "")
             onClicked: notice.controller.restartNow()
         }
         AppButton {
             visible: notice._downloading
             compact: true
             text: "Cancel"
-            toolTipText: "Stop the download; it resumes from here next time"
             onClicked: notice.controller.cancel()
         }
         AppButton {

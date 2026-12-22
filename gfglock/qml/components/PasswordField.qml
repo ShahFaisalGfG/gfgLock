@@ -71,20 +71,35 @@ ColumnLayout {
         Keys.onPressed: field._checkCapsLock()
         Keys.onReleased: field._checkCapsLock()
 
-        // A disabled box (during a run) takes the muted fill, so it doesn't look editable.
+        // StyledTextField's Windows 11 box: a light outline, and a line along the bottom (at least
+        // 3:1) that turns into a 2 px accent underline while typing, or danger red with an error. A
+        // disabled box (during a run) takes the muted fill, so it doesn't look editable.
         background: Rectangle {
             radius: Theme.radius
             color: input.enabled ? Theme.surface : Theme.surfaceAlt
-            border.width: input.activeFocus || field.errorText.length > 0 ? 2 : 1
-            border.color: field.errorText.length > 0 ? Theme.danger
-                : input.activeFocus ? Theme.focusRing
-                : input.enabled ? Theme.inputBorder : Theme.border
+            border.width: 1
+            border.color: field.errorText.length > 0 ? Theme.danger : Theme.border
+            Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+            Behavior on border.color { ColorAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Theme.radius / 2
+                anchors.rightMargin: Theme.radius / 2
+                height: input.activeFocus || field.errorText.length > 0 ? 2 : 1
+                color: field.errorText.length > 0 ? Theme.danger
+                    : input.activeFocus ? Theme.accentFill
+                    : input.enabled ? Theme.inputBorder : Theme.border
+                Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+            }
         }
 
         AppButton {
             id: revealButton
             anchors.right: parent.right
-            anchors.rightMargin: 3
+            // Centred in the box, as far from its right edge as from its top.
+            anchors.rightMargin: (input.height - revealButton.height) / 2
             anchors.verticalCenter: parent.verticalCenter
             kind: "ghost"
             compact: true
@@ -110,7 +125,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             Layout.fillWidth: true
             text: "Caps Lock is on"
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             color: Theme.warning
             Accessible.role: Accessible.StaticText
@@ -136,13 +151,14 @@ ColumnLayout {
                 radius: 2
                 width: parent.width * field.strength / 5
                 color: field.strength <= 2 ? Theme.danger : field.strength === 3 ? Theme.warning : Theme.success
-                Behavior on width { NumberAnimation { duration: 150 } }
+                Behavior on width { NumberAnimation { duration: Theme.motionMedium; easing.type: Theme.easeOut } }
+                Behavior on color { ColorAnimation { duration: Theme.motionMedium } }
             }
         }
         Text {
             textFormat: Text.PlainText
             text: "Strength: " + field._strengthNames[field.strength]
-            font.family: Theme.fontFamily
+            font.family: Theme.fontFamilySmall
             font.pixelSize: Theme.fontCaption
             color: Theme.textMuted
             Accessible.role: Accessible.StaticText
@@ -155,7 +171,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         text: field.errorText || field.helpText
-        font.family: Theme.fontFamily
+        font.family: Theme.fontFamilySmall
         font.pixelSize: Theme.fontCaption
         color: field.errorText.length > 0 ? Theme.danger : Theme.textMuted
         wrapMode: Text.WordWrap

@@ -130,6 +130,8 @@ def _check_qml() -> None:
     global _qt_app
     _qt_app = QApplication.instance() or QApplication([sys.argv[0]])
     engine = QQmlEngine()
+    # The app's style (GfglockStyle, set in app.py) lives in the qml folder, so the engine looks there.
+    engine.addImportPath(resource_path(_QML_DIR))
     errors: list[str] = []
     for path in _qml_files():
         component = QQmlComponent(engine, QUrl.fromLocalFile(path))
@@ -166,11 +168,47 @@ def _check_updates() -> None:
         signature.public_point(pem)
 
 
+def _check_vaults() -> None:
+    """A vault is made, takes a file while locked (sealed with its public key), and gives it back once unlocked.
+
+    This loads every piece vaults use (Argon2id, AES-GCM, X25519, HKDF) and checks WinFsp's
+    structures against this build, so a bundle missing one fails here instead of on a user's PC.
+    """
+    import tempfile
+    from pathlib import Path
+
+    from gfglock.core.format_v2 import KdfParams
+    from gfglock.core.vault.vault import Vault
+    from gfglock.services import vault_drive
+
+    vault_drive._check_layout()
+    with tempfile.TemporaryDirectory(prefix="gfglock-selftest-") as folder:
+        root = Path(folder)
+        source = root / "sample.bin"
+        source.write_bytes(b"gfgLock vault self-test\n" * 5000)
+        unlocked, _recovery = Vault.create(root / "Vault", "Self-test", "self-test password", KdfParams(64, 1, 1),
+                                           takes_locked_files=True)
+        unlocked.close()
+        locked = Vault.open(root / "Vault")
+        locked.add_locked(source, into="Checks")
+        opened = locked.unlock("self-test password")
+        try:
+            added = opened.absorb_inbox()
+            out = root / "out"
+            out.mkdir()
+            restored = opened.export(added[0].path, out)
+            if restored.read_bytes() != source.read_bytes():
+                raise RuntimeError("a file came back from the vault changed")
+        finally:
+            opened.close()
+
+
 CHECKS: list[Check] = [
     ("Native extension", _check_native_extension),
     ("OpenSSL version", _check_openssl),
     ("Encrypt and decrypt files", _check_file_round_trip),
     ("Encryption engines agree", _check_engines),
+    ("Vaults", _check_vaults),
     ("QML", _check_qml),
     ("Images", _check_images),
     ("Updates", _check_updates),

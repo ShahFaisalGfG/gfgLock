@@ -21,14 +21,8 @@ Item {
     readonly property bool _hideNamesSaved: prefsController.encFilenames
     readonly property bool _keepOriginals: page.encrypting ? prefsController.encKeepOriginals : prefsController.decKeepOriginals
     readonly property string _outputDir: page.encrypting ? prefsController.encOutputDir : prefsController.decOutputDir
-    readonly property string _addFilesTip: (page.encrypting ? "Choose files to encrypt" : "Choose encrypted files to decrypt") + " (Ctrl+O)"
-    readonly property string _addFolderTip: (page.encrypting ? "Add every file in a folder and its subfolders"
-                                                             : "Add every encrypted file in a folder and its subfolders")
-        + " (Ctrl+Shift+O)"
+    readonly property string _addFolderTip: "With its subfolders (Ctrl+Shift+O)"
     readonly property var _encryptedExts: appController.encryptedExtensions
-    // ".gfgcha, .gfglck, or .gfglock"
-    readonly property string _encryptedList: page._encryptedExts.slice(0, -1).join(", ") + ", or "
-        + page._encryptedExts[page._encryptedExts.length - 1]
     readonly property var _method: algorithmCombo.currentIndex >= 0 ? prefsController.algorithmOptions[algorithmCombo.currentIndex] : null
     // Confirm shows a mismatch once it is as long as the password, or after Enter or leaving it,
     // not while the second copy is still being typed.
@@ -68,41 +62,35 @@ Item {
         if (page.queue.count === 0)
             return page.encrypting ? "Add the files or folders you want to encrypt." : "Add the encrypted files you want to decrypt."
         if (page.queue.runnableCount === 0)
-            return "Every file in the list is finished. Add more files, or remove the finished ones."
+            return "Every file is finished. Add more files."
         return page.controller.passwordBlocker(passwordField.text, confirmField.text, page._confirmFinished)
     }
 
     // What Start will do to the files, said before anything changes.
     function _readyText() {
         var where = page._outputDir ? " in " + page._outputDir : ""
-        if (page.encrypting) {
-            var ext = page._method ? page._method.ext : ""
-            var example = encryptNamesSwitch.checked ? "a randomly named " + ext + " file" : "report.docx" + ext
-            if (page._keepOriginals)
-                return "Ready. Each file gets an encrypted copy" + (where || " beside it")
-                    + " (report.docx becomes " + example + "), and the originals stay."
-            return "Ready. Each file is replaced by an encrypted copy" + (where || " in the same folder")
-                + ": report.docx becomes " + example + "."
-        }
-        var text = "Ready. Each file is restored under its original name" + (where || " next to itself")
-            + (page._keepOriginals ? ", and the encrypted file stays." : ", and the encrypted copy is removed.")
-            + " With a wrong password nothing changes."
+        if (page.encrypting)
+            return page._keepOriginals ? "Encrypted copies are saved" + (where || " beside the originals") + "."
+                : where ? "Encrypted copies are saved" + where + " and the originals removed."
+                : "Each file is replaced by its encrypted copy."
+        var text = page._keepOriginals ? "Files are restored" + (where || " beside their encrypted copies") + "."
+                                       : "Files are restored" + where + " and their encrypted copies removed."
         if (page.queue.legacyCount > 0 && !page._keepOriginals)
             text += " An older .gfglck file may be kept; its row says why."
         return text
     }
 
-    // "AES-256 GCM · names shown · originals replaced", the Options card while it is closed.
+    // "AES-256 GCM · Names shown · Originals replaced", the Options card while it is closed.
     function _optionsSummary() {
         var parts = []
         if (page.encrypting) {
             parts.push(page._method ? page._method.label.replace(" (recommended)", "") : "")
-            parts.push(encryptNamesSwitch.checked ? "names hidden" : "names shown")
-            parts.push(page._keepOriginals ? "originals kept" : "originals replaced")
+            parts.push(encryptNamesSwitch.checked ? "Names hidden" : "Names shown")
+            parts.push(page._keepOriginals ? "Originals kept" : "Originals replaced")
         } else {
-            parts.push(page._keepOriginals ? "encrypted files kept" : "encrypted files removed")
+            parts.push(page._keepOriginals ? "Encrypted files kept" : "Encrypted files removed")
         }
-        parts.push(page._outputDir ? "saved to " + page._outputDir : "saved next to each file")
+        parts.push(page._outputDir ? "Saved to " + page._outputDir : "Saved next to each file")
         return parts.filter(part => part.length > 0).join("  ·  ")
     }
 
@@ -171,14 +159,20 @@ Item {
             Layout.fillHeight: true
             orientation: Qt.Horizontal
 
+            // The divider between the list and the settings: a line on the page's layer, tinted under
+            // the pointer, that takes the accent while it is dragged. Both fade in and out.
             handle: Rectangle {
+                id: splitHandle
                 implicitWidth: 5
-                color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentSoft : Theme.background
+                color: splitHandle.SplitHandle.pressed || splitHandle.SplitHandle.hovered ? Theme.accentSoft
+                                                                                       : Qt.alpha(Theme.accentSoft, 0)
+                Behavior on color { ColorAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 1
                     height: parent.height
-                    color: Theme.border
+                    color: splitHandle.SplitHandle.pressed ? Theme.accent : Theme.border
+                    Behavior on color { ColorAnimation { duration: Theme.motionFast } }
                 }
             }
 
@@ -188,6 +182,7 @@ Item {
                 SplitView.minimumWidth: 300
                 SplitView.fillWidth: true
                 color: Theme.surface
+                topLeftRadius: Theme.radiusLarge
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -204,7 +199,7 @@ Item {
                             Text {
                                 textFormat: Text.PlainText
                                 text: "Files"
-                                font.family: Theme.fontFamily
+                                font.family: Theme.fontFamilyDisplay
                                 font.pixelSize: Theme.fontTitle
                                 font.weight: Font.DemiBold
                                 color: Theme.text
@@ -216,7 +211,7 @@ Item {
                                 textFormat: Text.PlainText
                                 text: page.queue.count === 0 ? ""
                                     : page.queue.count + (page.queue.count === 1 ? " file" : " files") + "  ·  " + page.queue.totalSize
-                                font.family: Theme.fontFamily
+                                font.family: Theme.fontFamilySmall
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textMuted
                             }
@@ -232,7 +227,7 @@ Item {
                                 kind: "primary"
                                 text: "Add files"
                                 iconName: "add"
-                                toolTipText: page._addFilesTip
+                                toolTipText: "Ctrl+O"
                                 onClicked: filePicker.open()
                             }
                             AppButton {
@@ -246,7 +241,7 @@ Item {
                                 id: listMenuButton
                                 kind: "ghost"
                                 iconName: "more"
-                                toolTipText: "More list actions"
+                                toolTipText: "More actions"
                                 enabled: page.queue.count > 0
                                 onClicked: listMenu.popup(listMenuButton, 0, listMenuButton.height)
 
@@ -304,22 +299,9 @@ Item {
                         busy: page.controller.busy
                         opensFiles: !page.encrypting
                         emptyIcon: page.encrypting ? "lock" : "unlock"
-                        addFilesTip: page._addFilesTip
                         addFolderTip: page._addFolderTip
                         emptyTitle: page.encrypting ? "Add files to encrypt" : "Add files to decrypt"
-                        emptyText: page.encrypting
-                            ? "Drop files or whole folders here, or right-click them in File Explorer and choose "
-                              + "Encrypt with gfgLock. Files that are already encrypted are left out."
-                            : "Drop " + page._encryptedList + " files, or folders containing them, here. You can "
-                              + "also right-click them in File Explorer and choose Decrypt with gfgLock."
-                        // What a run does to the files is said once, in the run bar.
-                        firstRunSteps: page.encrypting
-                            ? ["Add the files or folders to protect.",
-                               "Choose a password and type it twice.",
-                               "Press Encrypt or Ctrl+Enter."]
-                            : ["Add the encrypted files or a folder that contains them.",
-                               "Enter their password.",
-                               "Press Decrypt or Ctrl+Enter. Check tests the password without changing anything."]
+                        emptyText: "Drop files or folders here, or right-click them in File Explorer."
                         // Focus moves to the password once there is something to work on, unless
                         // it is on the list, where the next key belongs to the list.
                         onFilled: focused => {
@@ -346,6 +328,13 @@ Item {
                 contentWidth: availableWidth
                 contentHeight: settingsColumn.implicitHeight + 2 * Theme.spaceLg
                 clip: true
+                // The app's scroll bar, placed where the style puts its own.
+                ScrollBar.vertical: AppScrollBar {
+                    parent: settingsPane
+                    x: settingsPane.mirrored ? 0 : settingsPane.width - width
+                    y: settingsPane.topPadding
+                    height: settingsPane.availableHeight
+                }
 
                 ColumnLayout {
                     id: settingsColumn
@@ -360,8 +349,7 @@ Item {
                         title: "Password"
                         iconName: "key"
                         description: page.encrypting
-                            ? "If you lose it, nobody can open the files."
-                            : "Use the password the files were encrypted with."
+                            ? "If you lose it, nobody can open the files." : ""
 
                         PasswordField {
                             id: passwordField
@@ -370,7 +358,7 @@ Item {
                             label: "Password"
                             showStrength: page.encrypting
                             helpText: page.encrypting && passwordField.strength > 0 && passwordField.strength <= 2
-                                ? "Longer is stronger: try 12 or more characters, or a few unrelated words." : ""
+                                ? "Try 12 or more characters." : ""
                             onAccepted: page.encrypting ? confirmField.forceInputFocus() : page.start()
                         }
                         PasswordField {
@@ -392,14 +380,13 @@ Item {
                         Layout.fillWidth: true
                         title: "Options"
                         iconName: "settings"
-                        description: page._optionsOpen ? "Kept for next time." : page._optionsSummary()
+                        description: page._optionsOpen ? "" : page._optionsSummary()
 
                         trailing: AppButton {
                             kind: "ghost"
                             compact: true
                             text: page._optionsOpen ? "Done" : "Change"
                             iconName: page._optionsOpen ? "chevronUp" : "chevronDown"
-                            toolTipText: page._optionsOpen ? "Close the options" : "Change how the files are " + (page.encrypting ? "encrypted" : "decrypted")
                             Accessible.name: (page._optionsOpen ? "Close options" : "Change options")
                             onClicked: page._optionsOpen = !page._optionsOpen
                         }
@@ -407,7 +394,6 @@ Item {
                         FormRow {
                             visible: page.encrypting && page._optionsOpen
                             label: "Hide file names"
-                            hint: "The original names come back when you decrypt."
                             Item { Layout.fillWidth: true }
                             AppSwitch {
                                 id: encryptNamesSwitch
@@ -429,7 +415,7 @@ Item {
                                 model: prefsController.algorithmOptions
                                 value: prefsController.encMode
                                 accessibleName: "Encryption method"
-                                toolTipText: "Decrypting picks the right method automatically."
+                                toolTipText: "Decrypting picks the right method by itself"
                                 onActivated: page._rememberOptions()
                             }
                         }
@@ -437,8 +423,7 @@ Item {
                             visible: page._optionsOpen
                             label: page.encrypting ? "Keep the originals" : "Keep the encrypted files"
                             hint: page.encrypting
-                                ? "Off: each file is replaced by its encrypted copy. On a hard drive a deleted original may still be recoverable."
-                                : "Off: each encrypted file is removed once its decrypted copy is safely saved."
+                                ? "Deleted originals may be recoverable on a hard drive." : ""
                             Item { Layout.fillWidth: true }
                             AppSwitch {
                                 id: keepSwitch
@@ -457,14 +442,15 @@ Item {
                             AppButton {
                                 text: "Choose..."
                                 iconName: "folder"
-                                toolTipText: "Choose a folder for the " + (page.encrypting ? "encrypted" : "decrypted") + " files"
+                                // The row's label isn't read with the button, so the name says what it chooses.
+                                Accessible.name: "Choose a folder to save to"
                                 onClicked: outputPicker.open()
                             }
                             AppButton {
                                 visible: page._outputDir.length > 0
                                 kind: "ghost"
                                 text: "Next to each file"
-                                toolTipText: "Save each result in the folder of the file it came from"
+                                Accessible.name: "Save next to each file"
                                 onClicked: page._rememberOutput(keepSwitch.checked, "")
                             }
                         }
@@ -484,7 +470,7 @@ Item {
             startText: page.encrypting ? "Encrypt" : "Decrypt"
             startIcon: page.encrypting ? "lock" : "unlock"
             checkText: page.encrypting ? "" : "Check"
-            checkTip: "Check the password and that the files are intact, without changing anything"
+            checkTip: "Tests the password without changing anything"
             onStartRequested: page.start()
             onCheckRequested: page.check()
         }

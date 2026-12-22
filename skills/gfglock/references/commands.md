@@ -6,6 +6,7 @@ gfglock decrypt PATH... [options]
 gfglock verify PATH... [options]
 gfglock info FILE... [--json]
 gfglock settings {list,get,set,reset} [--json]
+gfglock vault {list,info,create,add,files,export,check,repair,unlock,lock} [options]
 gfglock skill {install,uninstall,path,show} [options]
 gfglock --version
 gfglock --help
@@ -77,6 +78,61 @@ The same preferences file and rules as the app's Preferences window.
 | `advanced.clamp_cpu_threads` | `true` keeps one processor thread free |
 | `advanced.operation_notifications` | `true` or `false` |
 | `advanced.auto_check_updates`, `advanced.auto_install_updates` | `true` or `false` |
+| `advanced.allow_metered_updates` | `true` lets automatic updates download on a metered connection (default `false`) |
+| `vaults.open_mode` | `drive` (a drive in File Explorer, needs WinFsp) or `copies` (temporary decrypted copies) |
+| `vaults.auto_lock_minutes` | `5`, `15`, `30`, `60` (default), `120`, or `0` (never) |
+| `vaults.lock_on_session` | `true` locks every vault when Windows locks, sleeps, or signs out |
+| `vaults.drive_letter` | the letter a vault tries first, `D` to `Z` (default `V`) |
+
+## vault
+
+A vault is a folder whose files are always stored encrypted, with its own password and a recovery key. Unlocked in the gfgLock window it opens as a drive in File Explorer. VAULT is a vault's name, its id, or its folder. A locked vault's folder doesn't hold its name in readable form, so names come from gfgLock's list of vaults; a vault added from its folder goes by the folder's name until its first unlock.
+
+A vault is one of two kinds. A sealed vault (the default) takes files only while it is unlocked: nothing can be added to it without its password. A vault made with `--takes-locked-files` (as Media Downloader's are) has a public key that `vault add` seals files to, so files can be added while it is locked. The vault's More actions in the gfgLock window switches an open vault between the two. Unlocking and locking happen in the window, which holds the drive, the auto-lock timer, and locking with Windows: `vault unlock` with a password option hands the password to the running gfgLock over its private pipe (starting it minimized when it isn't running) and prints the result, and `vault lock` asks it to lock. A vault the window has open is never changed from the command line.
+
+| Command | Password | What it does |
+|---|---|---|
+| `gfglock vault list` | | The vaults gfgLock knows, which are open, and which take files while locked |
+| `gfglock vault info VAULT` | | Name, id, folder, kind, key fingerprint, whether it is open, and how many added files wait for its next unlock |
+| `gfglock vault create NAME` | yes (asked twice on a terminal) | Make a sealed vault and print its recovery key, shown this once |
+| `gfglock vault create --window` | | Open the gfgLock window's Create a vault dialog instead, where the recovery key is saved or printed |
+| `gfglock vault add VAULT PATH...` | | Seal files into a vault that takes files while locked, for its key alone; an open vault takes them in within seconds, a locked one at its next unlock. A sealed vault refuses |
+| `gfglock vault files VAULT [FOLDER]` | yes | List a folder of the vault |
+| `gfglock vault export VAULT ITEM --to DIR` | yes | Save a decrypted copy of one vault file in DIR |
+| `gfglock vault check VAULT` | yes | Check that the password opens the vault (only its key is tried; safe while it is open). Prints its id and key fingerprint |
+| `gfglock vault repair VAULT` | yes | Rebuild the vault's list of files from the files themselves (refused while the window has it open) |
+| `gfglock vault unlock VAULT --password-stdin` | yes | Unlock in gfgLock, which keeps the vault open (as a drive, or with temporary copies) until it locks; prints its drive |
+| `gfglock vault unlock VAULT` | | Without a password option: open the gfgLock window on the vault's unlock dialog |
+| `gfglock vault lock VAULT` or `--all` | | Lock an open vault, or every one; it waits for files open for writing unless `--force` |
+
+| Option | Command | What it does |
+|---|---|---|
+| `--folder DIR` | create | Where the encrypted folder goes (default: the first free `%USERPROFILE%\.gfglock\Vaults\Vault N`, which doesn't give the name away) |
+| `--takes-locked-files` | create | Let files be added while the vault is locked (`vault add`, Media Downloader) |
+| `--window` | create | Open the window's Create a vault dialog (with `--takes-locked-files`, for a vault that takes files while locked) |
+| `--recovery-key-file FILE` | create | Write the recovery key into a new FILE instead of printing it |
+| `--into FOLDER` | add | The vault folder the files go into (default `Downloads`) |
+| `--move` | add | Delete each original once it is sealed |
+| `--pin FINGERPRINT` | add | Refuse unless the vault's key has this fingerprint (from `vault info`), so a replaced vault header can't receive the files |
+| `--to DIR` | export | The folder the decrypted copy goes in |
+| `--all` | lock | Lock every open vault |
+| `--force` | lock | Lock even while programs have its files open for writing; their unsaved changes are lost |
+
+The password options are the encrypt command's: `--password-stdin`, `--password-env VAR`, `--password-file FILE`. With `--json` each vault command prints one JSON object with `ok`, `exit_code`, and `message`. `list`, `info`, `create`, and `check` give each vault's `takes_locked_files` (false for a sealed vault, whose `fingerprint` is empty). An unlock adds `vault_id`, `open`, `mode` (`drive` or `copies`), and `drive` (such as `V:`), or on failure `error`: `wrong_password`, `unlock_failed`, `not_found`, or `not_running` (gfgLock didn't start). A lock adds `locked` and `waiting` (vaults that lock once their files close).
+
+```powershell
+gfglock vault list --json
+gfglock vault info Personal --json
+$env:VAULT_PW | gfglock vault create Personal --password-stdin --recovery-key-file "D:\Keys\Personal recovery key.txt" --json
+$env:VAULT_PW | gfglock vault create Downloads --takes-locked-files --password-stdin --recovery-key-file "D:\Keys\Downloads recovery key.txt" --json
+gfglock vault add Downloads "D:\Downloads\film.mp4" --into Videos --move --json
+gfglock vault create --window --takes-locked-files
+gfglock vault files Personal Videos --password-env VAULT_PW --json
+gfglock vault export Personal "Videos/film.mp4" --to "D:\Opened" --password-env VAULT_PW
+$env:VAULT_PW | gfglock vault unlock Personal --password-stdin --json
+gfglock vault lock --all --json
+gfglock vault unlock Personal
+```
 
 ## The skill command
 

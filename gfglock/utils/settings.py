@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 from typing import Any, Dict
 
-from gfglock.config.defaults import AlgorithmDefaults, LoggingDefaults, ReadSizeDefaults, ThemeDefaults
+from gfglock.config.defaults import AlgorithmDefaults, LoggingDefaults, ReadSizeDefaults, ThemeDefaults, VaultDefaults
 from gfglock.config.defaults import get_default_settings as _get_defaults
 from gfglock.utils.console import safe_print
 from gfglock.utils.paths import data_dir
@@ -150,6 +150,9 @@ _ALLOWED: Dict[str, Callable[[Any], bool]] = {
     "read_size": lambda value: value in _READ_SIZES,
     "cpu_threads": lambda value: 1 <= value <= (os.cpu_count() or 1),
     "output_dir": lambda value: value == "" or os.path.isabs(value),
+    "open_mode": lambda value: value in VaultDefaults.OPEN_MODES,
+    "auto_lock_minutes": lambda value: value in VaultDefaults.AUTO_LOCK_CHOICES,
+    "drive_letter": lambda value: len(value) == 1 and "D" <= value.upper() <= "Z",
 }
 
 

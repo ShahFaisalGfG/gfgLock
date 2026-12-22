@@ -2,8 +2,9 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "FileKind.js" as FileKind
 
-// One row of a queue: type badge, name, size or result, and a status badge. Status is always
+// One row of a queue: what kind of file it is, name, size or result, and a status badge. Status is always
 // spelled out in text and with an icon, never by color alone. Once a file has a result, its
 // message (where it was saved, why it failed, or a note on a finished file) replaces the size
 // and folder line. Double-clicking a finished row opens its result.
@@ -31,6 +32,8 @@ Rectangle {
     property bool listBusy: false
 
     readonly property bool _busy: fileItem.status === "working"
+    // Under the pointer, a row the list can still drop shows Remove in place of its status.
+    readonly property bool _removable: hover.hovered && !fileItem._busy && !fileItem.listBusy
     readonly property bool _encrypted: appController.encryptedExtensions.indexOf("." + fileItem.ext.toLowerCase()) >= 0
     readonly property string statusText: {
         switch (fileItem.status) {
@@ -65,11 +68,8 @@ Rectangle {
         }
     }
 
-    implicitHeight: 60
-    radius: Theme.radius
-    color: fileItem.selected ? Theme.accentSoft : (hover.hovered ? Theme.surfaceHover : "transparent")
-    border.width: fileItem.current && fileItem.listHasFocus ? 2 : 0
-    border.color: Theme.focusRing
+    implicitHeight: Theme.rowFile
+    color: "transparent"
 
     Accessible.role: Accessible.ListItem
     Accessible.name: fileItem.name + ", " + fileItem.statusText + (fileItem.message ? ", " + fileItem.message : "")
@@ -79,18 +79,33 @@ Rectangle {
 
     HoverHandler { id: hover }
 
+    // The full path and message, when the row cuts one short or the message hides the folder.
     ToolTip.visible: hover.hovered && !removeButton.hovered
+        && (nameText.truncated || detailText.truncated || fileItem.message.length > 0)
     ToolTip.text: fileItem.message ? fileItem.path + "\n" + fileItem.message : fileItem.path
     ToolTip.delay: 900
 
+    // The hover, the keyboard's current row (only while the list has focus), and a picked row's
+    // tint, as every list in the sister apps draws them.
+    RowBackground {
+        anchors.fill: parent
+        z: -2
+        hovered: hover.hovered
+        focused: fileItem.current && fileItem.listHasFocus
+        selected: fileItem.selected
+    }
+
+    // A picked row's accent edge, which fades with its tint.
     Rectangle {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         width: 3
-        height: parent.height - 16
-        radius: 2
+        height: parent.height - 2 * Theme.spaceSm
+        radius: width / 2
         color: Theme.accent
-        visible: fileItem.selected
+        opacity: fileItem.selected ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
     }
 
     RowLayout {
@@ -99,11 +114,10 @@ Rectangle {
         anchors.rightMargin: Theme.spaceSm
         spacing: Theme.spaceMd
 
-        // The file type at caption size; encrypted files show the lock instead, since their
-        // long extension wouldn't fit.
+        // What kind of file it is; an encrypted one has a lock in the corner.
         Rectangle {
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
+            Layout.preferredWidth: Theme.fileTile
+            Layout.preferredHeight: Theme.fileTile
             radius: Theme.radius
             color: Theme.surfaceAlt
             border.width: 1
@@ -111,23 +125,27 @@ Rectangle {
 
             Icon {
                 anchors.centerIn: parent
-                visible: fileItem._encrypted
-                name: "lock"
+                name: FileKind.iconOf(fileItem.name, appController.encryptedExtensions)
                 size: Theme.iconLg
-                color: Theme.accent
+                color: name === "file" ? Theme.textMuted : Theme.accent
             }
-            Text {
-                textFormat: Text.PlainText
-                anchors.centerIn: parent
-                visible: !fileItem._encrypted
-                width: parent.width - 4
-                horizontalAlignment: Text.AlignHCenter
-                text: fileItem.ext
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontCaption
-                font.weight: Font.DemiBold
-                color: Theme.textMuted
-                elide: Text.ElideRight
+            Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: -3
+                visible: fileItem._encrypted
+                width: 18
+                height: 18
+                radius: 9
+                color: Theme.accentFill
+                border.width: 2
+                border.color: Theme.surface
+                Icon {
+                    anchors.centerIn: parent
+                    name: "lock"
+                    size: 9
+                    color: Theme.textOnAccent
+                }
             }
         }
 
@@ -136,6 +154,7 @@ Rectangle {
             spacing: 2
 
             Text {
+                id: nameText
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: fileItem.name
@@ -146,10 +165,11 @@ Rectangle {
                 elide: Text.ElideMiddle
             }
             Text {
+                id: detailText
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: fileItem.message ? fileItem.message : fileItem.size + "  ·  " + fileItem.folder
-                font.family: Theme.fontFamily
+                font.family: Theme.fontFamilySmall
                 font.pixelSize: Theme.fontCaption
                 color: fileItem.status === "failed" ? Theme.danger : Theme.textMuted
                 // A message is read from its start (the tooltip has all of it); a folder path
@@ -158,22 +178,38 @@ Rectangle {
             }
         }
 
-        StatusBadge {
-            visible: !removeButton.visible
-            text: fileItem.statusText
-            iconName: fileItem._statusIcon
-            tone: fileItem._tone
-        }
+        // The status, or under the pointer the Remove button in its place. Both share one slot as
+        // wide as the wider of them, so the name doesn't shift as they cross-fade.
+        Item {
+            Layout.preferredWidth: Math.max(statusBadge.implicitWidth, removeButton.implicitWidth)
+            Layout.preferredHeight: Math.max(statusBadge.implicitHeight, removeButton.implicitHeight)
 
-        AppButton {
-            id: removeButton
-            kind: "ghost"
-            compact: true
-            iconName: "cancel"
-            toolTipText: "Remove " + fileItem.name + " from the list (the file itself is not deleted)"
-            visible: hover.hovered && !fileItem._busy && !fileItem.listBusy
-            focusPolicy: Qt.NoFocus
-            onClicked: fileItem.removeRequested(fileItem.index)
+            StatusBadge {
+                id: statusBadge
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: fileItem.statusText
+                iconName: fileItem._statusIcon
+                tone: fileItem._tone
+                opacity: fileItem._removable ? 0 : 1
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
+            }
+
+            AppButton {
+                id: removeButton
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                kind: "ghost"
+                compact: true
+                iconName: "cancel"
+                toolTipText: "Remove " + fileItem.name + " from the list (the file itself is not deleted)"
+                opacity: fileItem._removable ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
+                focusPolicy: Qt.NoFocus
+                onClicked: fileItem.removeRequested(fileItem.index)
+            }
         }
     }
 

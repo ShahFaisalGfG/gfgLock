@@ -4,7 +4,7 @@ description: Encrypt, decrypt, and check files and folders with a password using
 license: MIT
 compatibility: Windows 10 or 11 with gfgLock installed (or its portable 7z); elsewhere from source with Python 3.12.
 metadata:
-  version: "3.2.1"
+  version: "3.2.2"
   homepage: https://github.com/ShahFaisalGfG/gfgLock
 ---
 

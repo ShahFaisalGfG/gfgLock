@@ -12,7 +12,7 @@
   #define MyAppName "gfgLock"
 #endif
 #ifndef MyAppVersion
-  #define MyAppVersion "3.2.1"
+  #define MyAppVersion "3.2.2"
 #endif
 #ifndef MyAppPublisher
   #define MyAppPublisher "gfgRoyal"
@@ -37,7 +37,6 @@
 #define SourceDir "..\dist\" + MyAppName
 #define ShellDll "..\build\shell\gfglock_shell.dll"
 #define IconsDir "..\gfglock\assets\icons"
-#define ScreenshotsDir "..\screenshots"
 #define RepoUrl "https://github.com/ShahFaisalGfG/gfgLock"
 ; The installer's connection choice, which the app applies at its next start
 ; (gfglock\utils\install_choices.py reads it; HKA is HKLM for all users, HKCU for one).
@@ -108,21 +107,21 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "associate"; Description: "{cm:AssociateGfglockFiles}"; GroupDescription: "{cm:FileAssociations}"
 ; Clearing it turns update checks off at the app's next start; Preferences turns them back on.
 Name: "updatecheck"; Description: "Check GitHub for gfgLock updates once a day"; GroupDescription: "Connections the app makes on its own (see the privacy policy):"
-Name: "addtopath"; Description: "Add the gfglock command to PATH (encrypt and decrypt from any terminal)"; GroupDescription: "Command line:"; Flags: unchecked
+Name: "addtopath"; Description: "Add the gfglock command to PATH (encrypt and decrypt from any terminal)"; GroupDescription: "Command line:"
 
 [Files]
 ; The app bundle from scripts\bundle.ps1. The shell DLL comes from build\shell (each installer
 ; lists it with its own flags), never from an older bundle.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "gfglock_shell.dll"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#IconsDir}\gfgLock.ico"; DestDir: "{app}\icons"; Flags: ignoreversion
-; Documentation and the licence texts of every bundled component
-Source: "..\readme.html"; DestDir: "{app}\docs"; Flags: ignoreversion
+; Documentation and the licence texts of every bundled component. readme.html is the README as an
+; offline page with its screenshots embedded, beside a page for each docs page it links to, made by
+; scripts\make_readme_html.py (Invoke-Iscc).
+Source: "..\build\docs\*.html"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}\docs"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\PRIVACY.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\licenses\*"; DestDir: "{app}\docs\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#ScreenshotsDir}\*"; DestDir: "{app}\docs\screenshots"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#IconsDir}\Square150x150Logo.scale-100.png"; DestDir: "{app}\docs\icons"; Flags: ignoreversion
 
 [InstallDelete]
 ; Remove the previous version's bundled runtime before copying the new one. Files a newer

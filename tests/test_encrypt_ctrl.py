@@ -442,7 +442,7 @@ class TestRunPerformance:
         model.statusCountsChanged.connect(read_counts)
         encryptor.runChanged.connect(read_run)
         loop = QEventLoop()
-        encryptor.busyChanged.connect(lambda busy: None if busy else loop.quit())
+        encryptor.busyChanged.connect(lambda: None if encryptor.busy else loop.quit())
         QTimer.singleShot(120_000, loop.quit)
         start = time.perf_counter()
         encryptor.start("pw", False, "aes256_gcm")

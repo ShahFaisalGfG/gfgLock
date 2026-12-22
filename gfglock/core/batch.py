@@ -481,15 +481,16 @@ def format_duration(seconds: float) -> str:
 
 
 def format_time_left(seconds: float) -> str:
-    """'about 40 s left', 'about 3 min left', 'about 1 h 5 min left', or '' while unknown."""
+    """'About 40 s left', 'About 3 min left', 'About 1 h 5 min left', or '' while unknown; it is shown
+    as a part of its own (after a dot in the run bar), so it starts with a capital."""
     if seconds < 0:
         return ""
     if seconds < 60:
-        return f"about {max(5, round(seconds / 5) * 5)} s left"
+        return f"About {max(5, round(seconds / 5) * 5)} s left"
     if seconds < 3600:
-        return f"about {round(seconds / 60)} min left"
+        return f"About {round(seconds / 60)} min left"
     hours, minutes = divmod(round(seconds / 60), 60)
-    return f"about {hours} h" + (f" {minutes} min" if minutes else "") + " left"
+    return f"About {hours} h" + (f" {minutes} min" if minutes else "") + " left"
 
 
 def plural(count: int, noun: str) -> str:

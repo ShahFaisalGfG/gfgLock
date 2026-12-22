@@ -6,14 +6,12 @@ import QtQuick.Layouts
 
 // Combo box for {label, code} option lists. Bind `value` to the option it shows; the box
 // follows it as it changes and flags a value missing from the list instead of silently showing
-// another one. `readiness` maps a code to true (downloaded) or false (downloads on first use)
-// and adds a badge to that row and to the tooltip. With `placeholderText`, a value missing from
+// another one. With `placeholderText`, a value missing from
 // the list shows the placeholder (an unanswered choice); `mustChoose` then flags it as required.
 ComboBox {
     id: control
 
     property var value: undefined
-    property var readiness: ({})
     property string accessibleName: ""
     property string toolTipText: ""
     property string placeholderText: ""
@@ -39,12 +37,6 @@ ComboBox {
     onCountChanged: Qt.callLater(control._sync)
     Component.onCompleted: control._sync()
 
-    function _badge(code) {
-        var ready = control.readiness[code]
-        if (ready === undefined) return ""
-        return ready ? "Downloaded" : "Downloads on first use"
-    }
-
     textRole: "label"
     valueRole: "code"
     implicitHeight: Theme.controlHeight
@@ -56,22 +48,21 @@ ComboBox {
     Accessible.description: control.toolTipText
 
     ToolTip.visible: control.toolTipText.length > 0 && !control.popup.visible && (control.hovered || control.visualFocus)
-    ToolTip.text: (control.valueMissing ? "The saved choice \"" + control.value + "\" isn't available here. Pick another.\n" : "")
-        + (control.choiceMissing ? "Required. " : "")
-        + (control._badge(control.currentValue)
-           ? control.toolTipText + "\n" + control.currentText + ": " + control._badge(control.currentValue).toLowerCase() + "."
-           : control.toolTipText)
+    ToolTip.text: (control.valueMissing ? "Your saved choice isn't available any more; pick another\n" : "")
+        + (control.choiceMissing ? "Required: " : "")
+        + control.toolTipText
     ToolTip.delay: 600
     ToolTip.timeout: control.hovered ? -1 : Theme.focusTipTimeout
 
     contentItem: Text {
+        id: display
+        readonly property bool showsPlaceholder: control.currentIndex < 0 && control.placeholderText.length > 0
         textFormat: Text.PlainText
         leftPadding: 10
         rightPadding: control.indicator.width + 6
-        readonly property bool showsPlaceholder: control.currentIndex < 0 && control.placeholderText.length > 0
-        text: showsPlaceholder ? control.placeholderText : control.displayText
+        text: display.showsPlaceholder ? control.placeholderText : control.displayText
         font: control.font
-        color: control.enabled && !showsPlaceholder ? Theme.text : Theme.textMuted
+        color: control.enabled && !display.showsPlaceholder ? Theme.text : Theme.textMuted
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         Accessible.ignored: true
@@ -105,6 +96,8 @@ ComboBox {
             : control._warn ? Theme.warning
             : flashFill.opacity > 0 ? Theme.accent
             : control.enabled ? Theme.inputBorder : Theme.border
+        Behavior on color { ColorAnimation { duration: Theme.motionFast } }
+        Behavior on border.color { ColorAnimation { duration: Theme.motionFast } }
 
         Rectangle {
             id: flashFill
@@ -116,58 +109,67 @@ ComboBox {
     }
 
     delegate: ItemDelegate {
-        id: row
+        id: itemRow
         required property var modelData
         required property int index
 
-        readonly property string badge: control._badge(row.modelData[control.valueRole])
-
-        width: control.popup.width
-        height: 34
-        highlighted: control.highlightedIndex === row.index
-        Accessible.name: row.modelData[control.textRole] + (row.badge ? ", " + row.badge : "")
+        width: control.popup.availableWidth - popupBar.lane
+        height: Theme.controlHeight - 2
+        highlighted: control.highlightedIndex === itemRow.index
+        Accessible.name: itemRow.modelData[control.textRole]
 
         contentItem: RowLayout {
             spacing: Theme.spaceSm
+
             Text {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
-                text: row.modelData[control.textRole]
-                font: control.font
-                color: Theme.text
+                leftPadding: Theme.spaceSm
+                text: itemRow.modelData[control.textRole]
+                font.family: control.font.family
+                font.pixelSize: control.font.pixelSize
+                // The choice in place shows in the accent, as the sister apps' lists mark theirs.
+                font.weight: itemRow.index === control.currentIndex ? Font.DemiBold : Font.Normal
+                color: itemRow.index === control.currentIndex ? Theme.accent : Theme.text
                 elide: Text.ElideRight
-            }
-            Icon {
-                visible: row.badge.length > 0
-                name: control.readiness[row.modelData[control.valueRole]] ? "completed" : "download"
-                size: Theme.iconSm
-                color: control.readiness[row.modelData[control.valueRole]] ? Theme.success : Theme.textMuted
+                verticalAlignment: Text.AlignVCenter
             }
         }
+        // Rows as AppMenuItem draws them: one height, radius, and hover across the app's lists.
         background: Rectangle {
-            color: row.highlighted ? Theme.accentSoft : "transparent"
+            radius: Theme.radius
+            color: itemRow.highlighted || itemRow.hovered ? Theme.surfaceHover : Qt.alpha(Theme.surfaceHover, 0)
+            Behavior on color { ColorAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
         }
     }
 
     popup: Popup {
         y: control.height + 2
         width: Math.max(control.width, 220)
-        implicitHeight: Math.min(contentItem.implicitHeight + 8, 320)
-        padding: 4
+        implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, 320)
+        padding: Theme.spaceXs
         // Keeps the list inside the window; near the bottom edge it shifts up instead of
         // opening off-screen.
         margins: Theme.spaceSm
+        // Fades and grows in a touch, as the app's menus do (still while motion is off).
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast; easing.type: Theme.easeOut }
+            NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: Theme.motionMedium; easing.type: Theme.easeOut }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; to: 0; duration: Theme.motionFast; easing.type: Theme.easeOut }
+        }
 
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight
             model: control.popup.visible ? control.delegateModel : null
             currentIndex: control.highlightedIndex
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: AppScrollBar { id: popupBar }
         }
 
         background: Rectangle {
-            radius: Theme.radius
+            radius: Theme.radiusLarge
             color: Theme.surface
             border.width: 1
             border.color: Theme.borderStrong
