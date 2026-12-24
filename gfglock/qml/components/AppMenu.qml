@@ -33,6 +33,14 @@ Menu {
     padding: Theme.spaceXs
     margins: Theme.spaceSm
     overlap: Theme.spaceXs
+    // Fades and grows in a touch (still while motion is off), in place of Material's fixed timing.
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.motionFast; easing.type: Theme.easeOut }
+        NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: Theme.motionMedium; easing.type: Theme.easeOut }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; to: 0; duration: Theme.motionFast; easing.type: Theme.easeOut }
+    }
 
     delegate: AppMenuItem {}
 

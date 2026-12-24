@@ -1,0 +1,81 @@
+# gfgLock for Android
+
+The Android app reads and writes the same encrypted files (`.gfglock`, `.gfgcha`, and the old `.gfglck`) and the same vaults as gfgLock for Windows. The formats are described in [Security](../docs/security.md) and [Vault format](../docs/vault-format.md); the desktop's Python code in `gfglock/core/` is the reference for every byte.
+
+## What the app does
+
+- **Files**: a built-in file browser (the phone's storage, Download, Documents, SD cards and USB drives, and recently encrypted files) with breadcrumbs, a list or grid, sorting, an All / Encrypted / Not encrypted filter, search (into subfolders too), and multi-select. Files and whole folders encrypt and decrypt where they are, or into a folder you choose; originals are deleted once each result is saved and checked (switch it off per batch, or in Settings), and only while they are still the file that was read. It needs All files access (Android 11 and newer) or the storage permission (Android 8 to 10); without it, it browses folders you add through the system picker. Vault folders are left out, so encrypting a whole folder never breaks a vault in it.
+- **Pictures, Movies, and Music**: every folder on the phone with pictures, videos, or songs, each shown by its newest one. What you do with a folder here applies to the files it shows, not to other files in it.
+- **Opening files**: pictures, videos, and songs open in Media Downloader's viewer and players when it is installed; everything else, and those without it, open in the phone's default app.
+- **Picking and sharing**: encrypt and decrypt files picked in the system file picker or shared from any app ("Share to gfgLock"). With file access, results go next to the originals; otherwise they go to `Download/gfgLock`, or to a folder you choose. Each file is written to a temporary file, checked, and only then given its name, as on the desktop. Batches run in the foreground with a notification and a Stop button.
+- **Security at a glance**: a status card says whether every vault is locked or when an open one locks itself, with Lock now; the security checkup in Settings lists recovery keys saved, auto-lock, biometric unlock, and screenshot blocking, each a tap away from its fix. "Block screenshots", which also hides gfgLock in recent apps, is on by default.
+- **Vaults**: make, unlock (password, recovery key, or fingerprint and face), browse, add, save decrypted copies, rename, delete, repair, change the password, and make a new recovery key (shown on a screen that blocks screenshots). Vaults are kept in `Documents/gfgLock Vaults`, or a folder you choose in Settings, so uninstalling gfgLock leaves them there and installing it again finds them. Without file access they stay inside the app, where an uninstall deletes them; the Vaults tab says so and moves them out. gfgLock for Windows opens vault folders as they are.
+- **Files app**: an unlocked vault appears as a place in the Files app and every app's file picker. Reads and writes decrypt and encrypt 64 KiB at a time in memory.
+- **Locking**: a vault locks after its idle time (it waits while a file is open, as on the desktop), when the screen turns off, from the notification shown while any vault is unlocked, and whenever the system closes the app.
+- **Updates**: **Check for updates** in Settings > About asks GitHub for a newer version (a release tagged `android-vX.Y.Z`) and opens its page. It is the only connection the app makes, and only when tapped.
+- **Other apps**: Media Downloader can save into a vault without its password: see [Adding files to a vault from another app](docs/inbox-api.md).
+
+## Screenshots
+
+| | Files | A folder | Vaults | Settings |
+|---|---|---|---|---|
+| Light | <img src="screenshots/files.webp" width="180" alt="Files"> | <img src="screenshots/folder.webp" width="180" alt="A folder"> | <img src="screenshots/vaults.webp" width="180" alt="Vaults"> | <img src="screenshots/settings.webp" width="180" alt="Settings"> |
+| Dark | <img src="screenshots/files_dark.webp" width="180" alt="Files in the dark theme"> | <img src="screenshots/folder_dark.webp" width="180" alt="A folder in the dark theme"> | <img src="screenshots/vaults_dark.webp" width="180" alt="Vaults in the dark theme"> | <img src="screenshots/settings_dark.webp" width="180" alt="Settings in the dark theme"> |
+
+The files, pictures, and vaults shown are made up.
+
+## Modules
+
+| Module | What it holds |
+|---|---|
+| `:format` | The file and vault formats in pure Kotlin, with no Android dependencies, so its tests run on the PC |
+| `:argon2` | Argon2id from the PHC reference C code ([phc-winner-argon2](https://github.com/P-H-C/phc-winner-argon2) 20190702, CC0 or Apache 2.0, in `argon2/src/main/cpp/phc-argon2/`), built with the NDK, 4 threads |
+| `:kit` | gfgRoyal Aurora, the look gfgLock shares with Media Downloader for Android (a copy of `gfgRoyal-Media-Downloader/android/kit/`) |
+| `:app` | The app: Jetpack Compose on the kit, in gfgLock's blue with its security colours (teal for protected, amber for open) |
+
+## Building
+
+You need JDK 21 (`JAVA_HOME`) and the Android SDK with NDK 27.1.12297006 and CMake 3.22.1. Put the SDK's path in `local.properties` (`sdk.dir=C:/Users/you/AppData/Local/Android/Sdk`) or set `ANDROID_HOME`.
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+
+A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. On Google Play, All files access needs the "disk/folder encryption" declaration.
+
+## Tests
+
+```powershell
+.\gradlew.bat :format:test :app:testDebugUnitTest
+```
+
+`:format:test` checks the Kotlin code against vectors the desktop's own Python code made (`format/src/test/resources/vectors/`) and writes files and vaults into `format/build/interop/`. From the folder above, the desktop then opens those:
+
+```powershell
+python -m pytest tests/test_android_interop.py
+```
+
+When a format changes, change the Python code, the Kotlin code, and the vectors together. `python scripts/make_test_vectors.py` writes the vectors and the case folding table the vault index uses (`format/src/main/resources/.../casefold.txt`); `--check` fails when the committed ones are stale, as CI does.
+
+With a device or emulator connected:
+
+```powershell
+.\gradlew.bat :argon2:connectedDebugAndroidTest :app:connectedDebugAndroidTest
+```
+
+The first checks the native Argon2id against the vectors and logs how long the desktop's default cost (256 MiB, 3 passes, 4 lanes) takes, under the logcat tag `gfgArgon2`. The second unlocks a vault made by the desktop, runs a batch through the Files-app provider, adds a file from a paired app, and checks auto-lock.
+
+To check that the desktop opens what the phone writes, install both APKs, run the writer test, and pull its output (Gradle's connected test task uninstalls the app, which deletes that output):
+
+```powershell
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+adb shell am instrument -w -e class io.github.shahfaisalgfg.gfglock.DeviceFlowTest#writeFilesAndAVaultForTheDesktop io.github.shahfaisalgfg.gfglock.test/androidx.test.runner.AndroidJUnitRunner
+adb pull /sdcard/Android/data/io.github.shahfaisalgfg.gfglock/files/interop phone-interop
+```
+
+Then, from the folder above:
+
+```powershell
+$env:GFGLOCK_INTEROP_DIR = "android\phone-interop"; python -m pytest tests/test_android_interop.py
+```

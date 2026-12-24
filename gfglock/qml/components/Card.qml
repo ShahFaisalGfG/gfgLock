@@ -68,7 +68,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: card.description.length > 0
                     text: card.description
-                    font.family: Theme.fontFamily
+                    font.family: Theme.fontFamilySmall
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textMuted
                     wrapMode: Text.WordWrap

@@ -17,18 +17,24 @@ AppWindow {
     visible: true
     title: appController.appName + " " + appController.appVersion
 
+    // The tab in view: 0 Encrypt, 1 Decrypt, 2 Vaults (the order of `tasks`).
+    property int currentTab: 0
     property var _prefsWindow: null
     // Set once the user chose to close during a run; the window closes when both tabs are idle.
     property bool _closeWhenIdle: false
+    // Set once the user agreed to lock the open vaults and close.
+    property bool _vaultsCloseConfirmed: false
     readonly property bool _anyBusy: encryptController.busy || decryptController.busy
 
-    // Both tabs, in order. Shortcuts (Ctrl+1, Ctrl+2) and the About text derive from this list.
+    // The tabs, in order. The navigation pane, the shortcuts (Ctrl+1 to Ctrl+3), and the About text
+    // derive from this list.
     readonly property var tasks: [
         { key: "encrypt", label: "Encrypt", icon: "lock", controller: encryptController },
-        { key: "decrypt", label: "Decrypt", icon: "unlock", controller: decryptController }
+        { key: "decrypt", label: "Decrypt", icon: "unlock", controller: decryptController },
+        { key: "vaults", label: "Vaults", icon: "shield", controller: null }
     ]
-    readonly property var currentPage: pages.children[tabs.currentIndex]
-    readonly property var currentController: mainWin.tasks[tabs.currentIndex].controller
+    readonly property var currentPage: pages.children[mainWin.currentTab]
+    readonly property var currentController: mainWin.tasks[mainWin.currentTab].controller
 
     // quitOnLastWindowClosed is disabled app-wide (see app.py) since it can misfire while a
     // QML window is still open, so closing the main window quits explicitly. During a run it asks
@@ -39,22 +45,19 @@ AppWindow {
             if (!mainWin._closeWhenIdle) closeDialog.open()
             return
         }
+        if (vaultsController.anyOpen() && !mainWin._vaultsCloseConfirmed) {
+            close.accepted = false
+            vaultsCloseDialog.open()
+            return
+        }
         Qt.quit()
     }
     on_AnyBusyChanged: if (!mainWin._anyBusy && mainWin._closeWhenIdle) Qt.quit()
     // Keyboard focus starts on Add files, or on the password when Explorer handed over files.
     Component.onCompleted: Qt.callLater(() => mainWin.currentPage.focusStart())
 
+    // Preferences opens from Settings at the foot of the navigation pane.
     titleActions: [
-        AppButton {
-            kind: "ghost"
-            compact: true
-            text: "Preferences"
-            iconName: "settings"
-            toolTipText: "Appearance, speed, notifications, logs, and updates (Ctrl+,)"
-            focusPolicy: Qt.TabFocus
-            onClicked: mainWin.openPreferences()
-        },
         AppButton {
             kind: "ghost"
             compact: true
@@ -108,13 +111,13 @@ AppWindow {
             else if (mainWin.isEncrypted(url)) encrypted.push(url)
             else plain.push(url)
         }
-        var folderKey = preferredKey || mainWin.tasks[tabs.currentIndex].key
+        var folderKey = preferredKey || mainWin.tasks[mainWin.currentTab].key
         if (folderKey === "decrypt") encrypted = encrypted.concat(folders)
         else plain = plain.concat(folders)
         if (plain.length > 0) encryptController.addFiles(plain)
         if (encrypted.length > 0) decryptController.addFiles(encrypted)
-        if (plain.length > 0 && encrypted.length === 0) tabs.currentIndex = mainWin.tabIndex("encrypt")
-        else if (encrypted.length > 0 && plain.length === 0) tabs.currentIndex = mainWin.tabIndex("decrypt")
+        if (plain.length > 0 && encrypted.length === 0) mainWin.currentTab = mainWin.tabIndex("encrypt")
+        else if (encrypted.length > 0 && plain.length === 0) mainWin.currentTab = mainWin.tabIndex("decrypt")
         else if (plain.length > 0 && encrypted.length > 0)
             toast.show("Encrypted files went to the Decrypt tab; the rest to the Encrypt tab.")
     }
@@ -122,15 +125,25 @@ AppWindow {
     Connections {
         target: appController
         function onFilesOpened(mode, paths) {
-            tabs.currentIndex = Math.max(0, mainWin.tabIndex(mode))
-            mainWin.receive(paths, mode)
             mainWin.bringToFront()
+            if (mode === "vault") {
+                // "vault <id>" unlocks; "vault new" and "vault new-takes-locked-files" create (cli_vaults.py's
+                // NEW_VAULT and NEW_VAULT_TAKES_LOCKED_FILES).
+                mainWin.currentTab = mainWin.tabIndex("vaults")
+                if (paths[0] === "new" || paths[0] === "new-takes-locked-files")
+                    vaultsPage.createVault(paths[0] === "new-takes-locked-files")
+                else if (paths.length > 0)
+                    vaultsPage.unlockById(paths[0])
+                return
+            }
+            mainWin.currentTab = Math.max(0, mainWin.tabIndex(mode))
+            mainWin.receive(paths, mode)
         }
         function onActivateRequested() { mainWin.bringToFront() }
         function onNotice(message) { toast.show(message) }
     }
 
-    // The result of Check now; Preferences and the About dialog show it in place while open.
+    // The result of Check for updates; Preferences and the About dialog show it in place while open.
     Connections {
         target: updateController
         function onNotice(message) {
@@ -149,97 +162,94 @@ AppWindow {
 
     // ── Keyboard shortcuts ─────────────────────────────────────────────────
 
-    Shortcut { sequences: [StandardKey.Open]; onActivated: mainWin.currentPage.openFiles() }
-    Shortcut { sequence: "Ctrl+Shift+O"; onActivated: mainWin.currentPage.openFolder() }
-    Shortcut { sequences: ["Ctrl+Return", "Ctrl+Enter", "F5"]; onActivated: mainWin.currentPage.start() }
+    // The Encrypt and Decrypt tabs' keys; the Vaults tab has no file list or run of its own.
+    Shortcut { sequences: [StandardKey.Open]; enabled: mainWin.currentController !== null; onActivated: mainWin.currentPage.openFiles() }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: mainWin.currentController !== null; onActivated: mainWin.currentPage.openFolder() }
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter", "F5"]
+        enabled: mainWin.currentController !== null
+        onActivated: mainWin.currentPage.start()
+    }
     // Esc stops the run, or else the folder scan, of the tab in view.
     Shortcut {
         sequence: "Escape"
-        enabled: mainWin.currentController.busy || mainWin.currentController.scanning
+        enabled: mainWin.currentController !== null && (mainWin.currentController.busy || mainWin.currentController.scanning)
         onActivated: mainWin.currentController.busy ? mainWin.currentController.cancel()
                                                     : mainWin.currentController.cancelScan()
     }
     Shortcut { sequence: "Ctrl+,"; onActivated: mainWin.openPreferences() }
     Shortcut { sequence: "F1"; onActivated: aboutDialog.open() }
-    Shortcut { sequence: "Ctrl+1"; onActivated: tabs.currentIndex = 0 }
-    Shortcut { sequence: "Ctrl+2"; onActivated: tabs.currentIndex = 1 }
+    Shortcut { sequence: "Ctrl+1"; onActivated: mainWin.currentTab = 0 }
+    Shortcut { sequence: "Ctrl+2"; onActivated: mainWin.currentTab = 1 }
+    Shortcut { sequence: "Ctrl+3"; onActivated: mainWin.currentTab = 2 }
 
     // ── Layout ─────────────────────────────────────────────────────────────
 
-    ColumnLayout {
+    RowLayout {
         anchors.fill: parent
         spacing: 0
 
-        TabBar {
-            id: tabs
-            Layout.fillWidth: true
-            Layout.leftMargin: Theme.spaceLg
-            Layout.topMargin: Theme.spaceSm
-            background: Item {}
+        // The tabs down the left; a tab whose run is going turns its arrow while another is in view.
+        NavPane {
+            id: navPane
+            Layout.fillHeight: true
+            Layout.preferredWidth: implicitWidth
+            current: mainWin.currentTab
+            items: mainWin.tasks.map(task => ({ text: task.label, icon: task.icon }))
+            busyItems: mainWin.tasks.map(task => task.controller ? task.controller.busy : false)
+            onSelected: index => mainWin.currentTab = index
 
-            Repeater {
-                model: mainWin.tasks
-                delegate: TabButton {
-                    id: tabButton
-                    required property var modelData
-                    required property int index
-                    width: implicitWidth + 28
-                    font.pixelSize: Theme.fontBody
-                    Accessible.name: modelData.label + (modelData.controller.busy ? ", running" : "")
-                    ToolTip.visible: hovered
-                    ToolTip.text: modelData.label + " (Ctrl+" + (index + 1) + ")"
-                    ToolTip.delay: 600
-
-                    contentItem: RowLayout {
-                        spacing: Theme.spaceSm
-                        Icon {
-                            name: tabButton.modelData.icon
-                            size: Theme.iconMd
-                            color: tabButton.checked ? Theme.accent : Theme.textMuted
-                        }
-                        Text {
-                            text: tabButton.modelData.label
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontBody
-                            font.weight: tabButton.checked ? Font.DemiBold : Font.Normal
-                            color: tabButton.checked ? Theme.text : Theme.textMuted
-                        }
-                        BusyIndicator {
-                            visible: tabButton.modelData.controller.busy
-                            running: visible
-                            Layout.preferredWidth: Theme.iconMd
-                            Layout.preferredHeight: Theme.iconMd
-                            padding: 0
-                            Accessible.ignored: true
-                        }
-                    }
-                    // The tab bar draws the selected tab's underline; this adds hover and the
-                    // keyboard focus ring.
-                    background: Rectangle {
-                        radius: Theme.radius
-                        color: tabButton.hovered ? Theme.surfaceHover : "transparent"
-                        border.width: tabButton.visualFocus ? 2 : 0
-                        border.color: Theme.focusRing
-                    }
-                }
+            NavPaneItem {
+                Layout.fillWidth: true
+                compact: navPane.compact
+                text: "Settings"
+                iconName: "settings"
+                toolTipText: "Preferences (Ctrl+,)"
+                onClicked: mainWin.openPreferences()
             }
         }
 
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
-
-        StackLayout {
-            id: pages
+        // The page area: a light layer with a rounded top-left corner over the window's Mica, as
+        // Windows 11 sets a page apart from its navigation pane.
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: tabs.currentIndex
+            clip: true
 
-            LockPage {
-                controller: encryptController
-                onNotice: message => toast.show(message)
+            Rectangle {
+                width: parent.width + radius
+                height: parent.height + radius
+                radius: Theme.radiusLarge
+                color: Theme.layer
+                border.width: 1
+                border.color: Theme.border
             }
-            LockPage {
-                controller: decryptController
-                onNotice: message => toast.show(message)
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 1
+                anchors.leftMargin: 1
+                spacing: 0
+
+                StackLayout {
+                    id: pages
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: mainWin.currentTab
+
+                    LockPage {
+                        controller: encryptController
+                        onNotice: message => toast.show(message)
+                    }
+                    LockPage {
+                        controller: decryptController
+                        onNotice: message => toast.show(message)
+                    }
+                    VaultsPage {
+                        id: vaultsPage
+                        onNotice: message => toast.show(message)
+                    }
+                }
             }
         }
     }
@@ -266,15 +276,17 @@ AppWindow {
             color: Theme.dropFill
             border.color: Theme.accent
             border.width: 2
-            visible: dropArea.containsDrag
+            opacity: dropArea.containsDrag ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
 
             Text {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 width: parent.width - 2 * Theme.spaceXl
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: "Drop to add. Encrypted files go to Decrypt, other files to Encrypt, and folders to "
-                    + mainWin.tasks[tabs.currentIndex].label + "."
+                text: "Drop to add"
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSubtitle
                 font.weight: Font.DemiBold
@@ -289,6 +301,70 @@ AppWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: mainWin.currentPage.runBarHeight + Theme.spaceLg
         z: 50
+    }
+
+    // A run finished while the window wasn't in front (or took long enough to look away): a card
+    // at the bottom-right of the screen the window is on. A click brings the window forward.
+    NotificationCard {
+        id: desktopNotice
+        anchorWindow: mainWin
+        timeoutMs: 20000
+        clickable: true
+        hideWhenAppActive: true
+        onClicked: {
+            if (mainWin.visibility === Window.Minimized) mainWin.showNormal()
+            else mainWin.show()
+            mainWin.raise()
+            mainWin.requestActivate()
+        }
+    }
+    Connections {
+        target: appController.notifications
+        function onPosted(heading, message) { desktopNotice.show(heading, message, "", "") }
+    }
+
+    // ── Vault warnings ─────────────────────────────────────────────────────
+
+    // Before a vault's auto-lock: a card above other windows with Keep open and Lock now.
+    NotificationCard {
+        id: vaultCard
+        property string vaultId: ""
+        iconName: "shield"
+        anchorWindow: mainWin
+        onPrimaryClicked: vaultsController.extend(vaultCard.vaultId)
+        onSecondaryClicked: vaultsController.lockNow(vaultCard.vaultId)
+    }
+    Connections {
+        target: vaultsController
+        function onLockWarning(vaultId, name, letter, seconds, extendText) {
+            vaultCard.vaultId = vaultId
+            var when = seconds >= 90 ? Math.round(seconds / 60) + " minutes" : "a minute"
+            vaultCard.show(name + (letter ? " (" + letter + ":)" : "") + " locks in " + when,
+                           "It hasn't been used for a while.",
+                           extendText, "Lock now")
+        }
+        function onChanged() { if (vaultCard.visible && !vaultsController.isOpen(vaultCard.vaultId)) vaultCard.dismiss() }
+    }
+
+    AppDialog {
+        id: vaultsCloseDialog
+        title: "Lock the open vaults and close?"
+        width: Math.min(440, mainWin.width - 48)
+        standardButtons: Dialog.Yes | Dialog.No
+        defaultButton: Dialog.No
+        onAccepted: {
+            mainWin._vaultsCloseConfirmed = true
+            mainWin.close()
+        }
+        Text {
+            textFormat: Text.PlainText
+            width: parent.width
+            text: "Files still open from a vault lose unsaved changes."
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
+            wrapMode: Text.WordWrap
+        }
     }
 
     // ── Close during a run ─────────────────────────────────────────────────
@@ -310,8 +386,9 @@ AppWindow {
         }
 
         Text {
+            textFormat: Text.PlainText
             width: parent.width
-            text: "Files in progress stop and are left unchanged, finished files stay done, then gfgLock closes."
+            text: "Files in progress are left unchanged."
             wrapMode: Text.WordWrap
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
@@ -325,144 +402,160 @@ AppWindow {
         id: aboutDialog
         title: "About " + appController.appName
         width: Math.min(480, mainWin.width - 48)
+        // A short window scrolls the dialog's text instead of cutting it off; the scroll bar sits in
+        // the dialog's right margin.
+        height: Math.min(implicitHeight, (parent ? parent.height : mainWin.height) - 2 * Theme.spaceSm)
         standardButtons: Dialog.Close
         defaultButton: Dialog.Close
 
-        ColumnLayout {
+        Flickable {
+            id: aboutScroll
             anchors.fill: parent
-            spacing: Theme.spaceMd
+            anchors.rightMargin: -Theme.scrollLane
+            implicitHeight: aboutColumn.implicitHeight
+            contentHeight: aboutColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: AppScrollBar {}
 
-            RowLayout {
-                spacing: Theme.spaceLg
-                Image {
-                    source: "../assets/icons/Square44x44Logo.targetsize-48.png"
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
-                    fillMode: Image.PreserveAspectFit
-                    Accessible.ignored: true
-                }
-                ColumnLayout {
-                    spacing: 2
-                    Text {
-                        text: appController.appName + " " + appController.appVersion
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSubtitle
-                        font.weight: Font.DemiBold
-                        color: Theme.text
-                    }
-                    Text {
-                        text: "By " + appController.appAuthor
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.textMuted
-                    }
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                text: appController.appDescription + ". Everything runs on this computer; your files and password never leave it."
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
-                color: Theme.text
-                wrapMode: Text.WordWrap
-            }
-            // Every shortcut, in a two-column table: keys, then what they do.
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: Theme.spaceLg
-                rowSpacing: 2
-                Accessible.role: Accessible.Table
-                Accessible.name: "Keyboard shortcuts"
+            FocusScroll { flickable: aboutScroll }
 
-                Repeater {
-                    // [text, kind]: a key, what it does, or a heading across both columns.
-                    model: [
-                        ["Ctrl+O", "key"], ["Add files", "action"],
-                        ["Ctrl+Shift+O", "key"], ["Add a folder", "action"],
-                        ["Ctrl+Enter or F5", "key"], ["Encrypt or decrypt", "action"],
-                        ["Esc", "key"], ["Stop the run or the folder scan", "action"],
-                        ["Ctrl+1, Ctrl+2", "key"], ["Encrypt tab, Decrypt tab", "action"],
-                        ["Ctrl+,", "key"], ["Preferences", "action"],
-                        ["F1", "key"], ["About", "action"],
-                        ["In the file list", "heading"],
-                        ["Up, Down, Shift", "key"], ["Move and select", "action"],
-                        ["Space", "key"], ["Select or clear a file", "action"],
-                        ["Enter", "key"], ["Open a finished file", "action"],
-                        ["Ctrl+A, Ctrl+C", "key"], ["Select all, copy the names", "action"],
-                        ["Delete", "key"], ["Remove from the list", "action"],
-                        ["Shift+F10 or Menu", "key"], ["More actions", "action"]
-                    ]
-                    delegate: Text {
-                        required property var modelData
-                        textFormat: Text.PlainText
-                        Layout.columnSpan: modelData[1] === "heading" ? 2 : 1
-                        Layout.topMargin: modelData[1] === "heading" ? Theme.spaceXs : 0
-                        Layout.fillWidth: modelData[1] === "action"
-                        text: modelData[0]
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontCaption
-                        font.weight: modelData[1] === "action" ? Font.Normal : Font.DemiBold
-                        color: modelData[1] === "action" ? Theme.textMuted : Theme.text
-                        wrapMode: Text.WordWrap
+            ColumnLayout {
+                id: aboutColumn
+                width: aboutScroll.width - Theme.scrollLane
+                spacing: Theme.spaceMd
+
+                RowLayout {
+                    spacing: Theme.spaceLg
+                    Image {
+                        source: "../assets/icons/Square44x44Logo.targetsize-48.png"
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.ignored: true
+                    }
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            textFormat: Text.PlainText
+                            text: appController.appName + " " + appController.appVersion
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSubtitle
+                            font.weight: Font.DemiBold
+                            color: Theme.text
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            text: "By " + appController.appAuthor
+                            font.family: Theme.fontFamilySmall
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textMuted
+                        }
                     }
                 }
-            }
-            RowLayout {
-                spacing: Theme.spaceSm
-                AppButton {
-                    text: "Check for updates"
-                    iconName: "sync"
-                    enabled: updateController.status !== "checking" && updateController.status !== "downloading"
-                    toolTipText: "Ask GitHub whether a newer version of gfgLock is out"
-                    onClicked: updateController.checkNow()
+                Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    text: appController.appDescription + ". Everything runs on this computer; your files and password never leave it."
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.text
+                    wrapMode: Text.WordWrap
                 }
-                AppButton {
-                    kind: "ghost"
-                    text: "Download page"
-                    iconName: "openExternal"
-                    toolTipText: "Open the gfgLock download page in your browser"
-                    onClicked: updateController.openDownloadPage()
+                // Every shortcut, in a two-column table: keys, then what they do.
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: Theme.spaceLg
+                    rowSpacing: 2
+                    Accessible.role: Accessible.Table
+                    Accessible.name: "Keyboard shortcuts"
+
+                    Repeater {
+                        // [text, kind]: a key, what it does, or a heading across both columns.
+                        model: [
+                            ["Ctrl+O", "key"], ["Add files", "action"],
+                            ["Ctrl+Shift+O", "key"], ["Add a folder", "action"],
+                            ["Ctrl+Enter or F5", "key"], ["Encrypt or decrypt", "action"],
+                            ["Esc", "key"], ["Stop the run or the folder scan", "action"],
+                            ["Ctrl+1, Ctrl+2, Ctrl+3", "key"], ["Encrypt, Decrypt, and Vaults tabs", "action"],
+                            ["Ctrl+,", "key"], ["Preferences", "action"],
+                            ["F1", "key"], ["About", "action"],
+                            ["In the file list", "heading"],
+                            ["Up, Down, Shift", "key"], ["Move and select", "action"],
+                            ["Space", "key"], ["Select or clear a file", "action"],
+                            ["Enter", "key"], ["Open a finished file", "action"],
+                            ["Ctrl+A, Ctrl+C", "key"], ["Select all, copy the names", "action"],
+                            ["Delete", "key"], ["Remove from the list", "action"],
+                            ["Shift+F10 or Menu", "key"], ["More actions", "action"]
+                        ]
+                        delegate: Text {
+                            required property var modelData
+                            textFormat: Text.PlainText
+                            Layout.columnSpan: modelData[1] === "heading" ? 2 : 1
+                            Layout.topMargin: modelData[1] === "heading" ? Theme.spaceXs : 0
+                            Layout.fillWidth: modelData[1] === "action"
+                            text: modelData[0]
+                            font.family: Theme.fontFamilySmall
+                            font.pixelSize: Theme.fontCaption
+                            font.weight: modelData[1] === "action" ? Font.Normal : Font.DemiBold
+                            color: modelData[1] === "action" ? Theme.textMuted : Theme.text
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                 }
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: Theme.spaceXs
-                AppButton {
-                    kind: "ghost"
-                    compact: true
-                    text: "Privacy policy"
-                    iconName: "openExternal"
-                    toolTipText: "What gfgLock does and doesn't send (opens in your browser)"
-                    onClicked: Qt.openUrlExternally(appController.privacyUrl)
+                RowLayout {
+                    spacing: Theme.spaceSm
+                    AppButton {
+                        text: "Check for updates"
+                        iconName: "sync"
+                        enabled: updateController.status !== "checking" && updateController.status !== "downloading"
+                        onClicked: updateController.checkNow()
+                    }
+                    AppButton {
+                        kind: "ghost"
+                        text: "Download page"
+                        iconName: "openExternal"
+                        onClicked: updateController.openDownloadPage()
+                    }
                 }
-                AppButton {
-                    kind: "ghost"
-                    compact: true
-                    text: "Licences"
-                    iconName: "openExternal"
-                    toolTipText: "The licences of gfgLock and the software it includes (opens in your browser)"
-                    onClicked: Qt.openUrlExternally(appController.licensesUrl)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceXs
+                    AppButton {
+                        kind: "ghost"
+                        compact: true
+                        text: "Privacy policy"
+                        iconName: "openExternal"
+                        onClicked: Qt.openUrlExternally(appController.privacyUrl)
+                    }
+                    AppButton {
+                        kind: "ghost"
+                        compact: true
+                        text: "Licences"
+                        iconName: "openExternal"
+                        onClicked: Qt.openUrlExternally(appController.licensesUrl)
+                    }
+                    AppButton {
+                        kind: "ghost"
+                        compact: true
+                        text: "Report a problem"
+                        iconName: "openExternal"
+                        onClicked: Qt.openUrlExternally(appController.issuesUrl)
+                    }
                 }
-                AppButton {
-                    kind: "ghost"
-                    compact: true
-                    text: "Report a problem"
-                    iconName: "openExternal"
-                    toolTipText: "Open a new issue on GitHub (opens in your browser)"
-                    onClicked: Qt.openUrlExternally(appController.issuesUrl)
+                Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: updateController.message
+                    font.family: Theme.fontFamilySmall
+                    font.pixelSize: Theme.fontCaption
+                    color: updateController.status === "error" ? Theme.danger : Theme.textMuted
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
                 }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: text !== ""
-                text: updateController.message
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontCaption
-                color: updateController.status === "error" ? Theme.danger : Theme.textMuted
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
             }
         }
     }

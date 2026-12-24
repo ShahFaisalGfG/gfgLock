@@ -22,6 +22,13 @@ OutputBaseFilename={#MyAppName}_{#MyAppVersion}_user_installer
 ; still holds at uninstall stays behind as a harmless orphan; its registry entries are removed.
 Source: "{#ShellDll}"; DestDir: "{app}"; Flags: ignoreversion
 
+[Registry]
+; Where this user's copy is, for other apps that use gfgLock (gfgRoyal Media Downloader's vaults)
+Root: HKCU; Subkey: "SOFTWARE\{#MyAppPublisher}"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "SOFTWARE\{#MyAppPublisher}\{#MyAppName}"; ValueType: string; ValueName: "InstallPath"; ValueData: "{app}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "SOFTWARE\{#MyAppPublisher}\{#MyAppName}"; ValueType: string; ValueName: "Version"; ValueData: "{#MyAppVersion}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "SOFTWARE\{#MyAppPublisher}\{#MyAppName}"; ValueType: string; ValueName: "ExePath"; ValueData: "{app}\{#MyAppExeName}"; Flags: uninsdeletekey
+
 [InstallDelete]
 ; Up to 3.1.0 this installer put its Start menu items at the top level; they now sit in the same
 ; gfgLock folder as the all-users installer's

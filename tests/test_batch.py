@@ -20,6 +20,7 @@ from gfglock.core.batch import (
     RunResult,
     available_memory,
     capped_read_size,
+    format_time_left,
     options_from_settings,
     space_shortages,
     summarize,
@@ -248,6 +249,13 @@ class TestProgress:
     ])
     def test_time_left(self, done, total, elapsed, expected):
         assert time_left(done, total, elapsed) == expected
+
+    @pytest.mark.parametrize("seconds,text", [
+        (-1.0, ""), (2.0, "About 5 s left"), (42.0, "About 40 s left"), (190.0, "About 3 min left"),
+        (4_800.0, "About 1 h 20 min left"), (7_200.0, "About 2 h left"),
+    ])
+    def test_time_left_reads_as_its_own_part(self, seconds, text):
+        assert format_time_left(seconds) == text  # shown after a dot, so it starts with a capital
 
 
 class TestBuildJob:

@@ -10,6 +10,10 @@
 # window. The pipe name carries the user's SID and session id, only this user may connect, and a
 # sender writes only to a pipe served by its own account, so another account can't take the name
 # and read the paths.
+#
+# The command line also asks the window about vaults over the same pipe (gfglock vault unlock/lock):
+# one {"vault": {...}} line, answered with one JSON line once the work is done (unlocking runs
+# Argon2id and mounts the drive), never with "OK". Those requests don't bring the window forward.
 
 from __future__ import annotations
 
@@ -24,13 +28,19 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from gfglock.core.locks import APP_MUTEXES, hold_app_mutexes, release_app_mutexes
 from gfglock.utils.logging import write_log
 
-__all__ = ["APP_MUTEXES", "LaunchRequest", "SingleInstance", "hold_app_mutexes", "release_app_mutexes"]
+__all__ = ["APP_MUTEXES", "BACKGROUND_MODE", "LaunchRequest", "SingleInstance", "hold_app_mutexes",
+           "release_app_mutexes"]
+
+# A launch that only makes sure gfgLock runs (the command line, to hold a vault open); it never
+# brings an open window forward.
+BACKGROUND_MODE = "--background"
 
 APP_PREFIX = "gfgLock"
 _CONNECT_MS = 2000
@@ -70,6 +80,8 @@ _WaitForSingleObject = _api(_kernel32, "WaitForSingleObject", wintypes.DWORD, wi
 _ReleaseMutex = _api(_kernel32, "ReleaseMutex", wintypes.BOOL, wintypes.HANDLE)
 _GetNamedPipeServerProcessId = _api(_kernel32, "GetNamedPipeServerProcessId", wintypes.BOOL,
                                     wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG))
+_PeekNamedPipe = _api(_kernel32, "PeekNamedPipe", wintypes.BOOL, wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                      wintypes.LPVOID, wintypes.LPVOID, wintypes.LPVOID)
 _OpenProcessToken = _api(_advapi32, "OpenProcessToken", wintypes.BOOL,
                          wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
 _GetTokenInformation = _api(_advapi32, "GetTokenInformation", wintypes.BOOL, wintypes.HANDLE, ctypes.c_int,
@@ -113,6 +125,8 @@ class SingleInstance(QObject):
     activationRequested = Signal()
     # A message a later launch has for the user (paths it couldn't find, say).
     noticeReceived = Signal(str)
+    # A vault request from the command line: (request, reply), where reply(answer) sends one JSON answer.
+    vaultRequested = Signal(dict, object)
 
     def __init__(self, prefix: str = APP_PREFIX, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -123,6 +137,7 @@ class SingleInstance(QObject):
         self._server: QLocalServer | None = None
         self._inboxes: dict[QLocalSocket, bytearray] = {}
         self._pending: list[LaunchRequest] = []
+        self._pending_vault: list[tuple[dict, Any]] = []
         self._attached = False
 
     def try_forward(self, request: LaunchRequest) -> bool:
@@ -151,11 +166,47 @@ class SingleInstance(QObject):
         pending, self._pending = self._pending, []
         for request in pending:
             self._deliver(request)
+        vault_pending, self._pending_vault = self._pending_vault, []
+        for payload, reply in vault_pending:
+            self.vaultRequested.emit(payload, reply)
+
+    def ask_vault(self, request: dict, timeout_s: float) -> dict | None:
+        """Send a vault request to the open gfgLock and wait for its answer (the command line).
+
+        None when no gfgLock of this account is listening; {"ok": False, ...} when it didn't answer in time.
+        """
+        sock = QLocalSocket()
+        sock.connectToServer(self._pipe_name)
+        if not sock.waitForConnected(_CONNECT_MS):
+            return None
+        try:
+            if not self._sid or _pipe_owner(sock) != self._sid:
+                return None
+            deadline = time.monotonic() + timeout_s
+            sock.write(json.dumps({"vault": request}).encode("utf-8") + b"\n")
+            while sock.bytesToWrite() > 0:
+                if not sock.waitForBytesWritten(_left_ms(deadline)):
+                    return {"ok": False, "message": "gfgLock didn't take the request."}
+            answer = bytearray(sock.readAll().data())
+            while b"\n" not in answer:
+                if not sock.waitForReadyRead(_left_ms(deadline)):
+                    return {"ok": False, "message": "gfgLock didn't answer in time."}
+                answer += sock.readAll().data()
+            parsed = json.loads(bytes(answer).partition(b"\n")[0])
+            return parsed if isinstance(parsed, dict) else {"ok": False, "message": "gfgLock's answer couldn't be read."}
+        except ValueError:
+            return {"ok": False, "message": "gfgLock's answer couldn't be read."}
+        finally:
+            sock.abort()
 
     def close(self) -> None:
         """Stop listening for later launches (on exit)."""
         if self._server is not None:
             self._server.close()
+            # A sender still connected is hung up on now: its socket would otherwise report that
+            # while it is being destroyed with the window, which can crash the process.
+            for sock in self._server.findChildren(QLocalSocket):
+                sock.abort()
             self._server = None
 
     # ── Sending (a later launch) ─────────────────────────────────────────────
@@ -212,34 +263,70 @@ class SingleInstance(QObject):
         if not complete:
             return
         del self._inboxes[sock]
+        if self._take_vault_request(sock, bytes(line)):
+            return
         try:
             request = LaunchRequest.decode(bytes(line))
         except ValueError as error:
             write_log(f"Could not read a message from another gfgLock launch: {error}", "critical")
             sock.disconnectFromServer()
             return
-        sock.write(_ACK)
-        if not sock.waitForBytesWritten(_ACK_WRITE_MS):
+        # Asked before answering: a sender hangs up as soon as it has the answer, and the wait below
+        # then fails just as it does for one that had stopped waiting, whose request must be dropped.
+        if not _sender_waits(sock):
             write_log("A later gfgLock launch stopped waiting and opened its own window", "general")
             return
+        sock.write(_ACK)
+        sock.waitForBytesWritten(_ACK_WRITE_MS)
         if self._attached:
             self._deliver(request)
         else:
             self._pending.append(request)
 
+    def _take_vault_request(self, sock: QLocalSocket, line: bytes) -> bool:
+        """A command line's {"vault": {...}} request: handed on with a way to answer it. False for a launch."""
+        try:
+            payload = json.loads(line)
+        except ValueError:
+            return False
+        if not isinstance(payload, dict) or not isinstance(payload.get("vault"), dict):
+            return False
+        reply = partial(_answer, sock)
+        if self._attached:
+            self.vaultRequested.emit(payload["vault"], reply)
+        else:
+            self._pending_vault.append((payload["vault"], reply))
+        return True
+
     def _closed(self, sock: QLocalSocket) -> None:
         """Handle what a sender wrote just before hanging up, then free its socket."""
+        if not shiboken6.isValid(sock):
+            # The window is closing with this sender still connected, and the socket's own
+            # destructor reported the hang-up: there is nothing left to read or to free.
+            self._inboxes.pop(sock, None)
+            return
         self._read(sock)
         self._inboxes.pop(sock, None)
         sock.deleteLater()
 
     def _deliver(self, request: LaunchRequest) -> None:
         """Bring the window forward and hand it the request's files and notice."""
+        if request.mode == BACKGROUND_MODE:
+            return
         self.activationRequested.emit()
         if request.mode and request.paths:
             self.filesReceived.emit(request.mode, list(request.paths))
         if request.notice:
             self.noticeReceived.emit(request.notice)
+
+
+def _answer(sock: QLocalSocket, answer: dict) -> None:
+    """Send a vault request's answer, unless the command line already hung up."""
+    if not shiboken6.isValid(sock) or sock.state() != QLocalSocket.LocalSocketState.ConnectedState:
+        return
+    sock.write(json.dumps(answer).encode("utf-8") + b"\n")
+    sock.waitForBytesWritten(_ACK_WRITE_MS)
+    sock.disconnectFromServer()
 
 
 @contextmanager
@@ -264,9 +351,13 @@ def _left_ms(deadline: float) -> int:
 
 
 def _gave_up(sock: QLocalSocket) -> bool:
-    """Log that the window didn't take the request in time and return False (open a new window)."""
-    write_log(f"The open gfgLock window didn't answer in {_ANSWER_MS // 1000} s ({sock.errorString()}); "
-              "opening a new window", "critical")
+    """Log why the window didn't take the request and return False (open a new window): it didn't
+    answer in time, or it hung up first (it was closing)."""
+    if sock.state() == QLocalSocket.LocalSocketState.ConnectedState:
+        reason = f"didn't answer in {_ANSWER_MS // 1000} s ({sock.errorString()})"
+    else:
+        reason = "closed the connection without answering"
+    write_log(f"The open gfgLock window {reason}; opening a new window", "critical")
     return False
 
 
@@ -286,6 +377,11 @@ def _own_sid() -> str:
     except OSError as error:
         write_log(f"Could not read this account's SID: {error}", "critical")
         return ""
+
+
+def _sender_waits(sock: QLocalSocket) -> bool:
+    """True while the launch at the other end of sock, whose data has all been read, is still connected."""
+    return bool(_PeekNamedPipe(int(sock.socketDescriptor()), None, 0, None, None, None))
 
 
 def _pipe_owner(sock: QLocalSocket) -> str:

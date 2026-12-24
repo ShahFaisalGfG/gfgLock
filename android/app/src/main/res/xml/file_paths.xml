@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the FileProvider may hand out: files on the shared storage and on SD cards and USB drives,
+     one at a time, when the user picks Open with or Share in the file browser. -->
+<paths>
+    <external-path
+        name="storage"
+        path="." />
+    <root-path
+        name="drives"
+        path="storage" />
+</paths>

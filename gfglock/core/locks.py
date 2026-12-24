@@ -25,6 +25,9 @@ from gfglock.utils.logging import write_log
 APP_MUTEXES = ("gfgLockAppMutex", "Global\\gfgLockAppMutex")
 # One per claimed folder, in this logon session's namespace (the window and the commands a user runs).
 FOLDER_CLAIM_PREFIX = "Local\\gfgLock-folder-"
+# One per unlocked vault, held by the gfgLock that has it open; the command line reads it before
+# changing a vault, so a vault never has two writers.
+VAULT_OPEN_PREFIX = "Local\\gfgLock-vault-"
 # Everyone may open the installers' mutexes to wait on them (SYNCHRONIZE) and nothing more, so an
 # installer running in another session or as another account still sees a running copy.
 _APP_MUTEX_SDDL = "D:(A;;0x00100000;;;WD)"
@@ -54,6 +57,7 @@ class _SecurityAttributes(ctypes.Structure):
 _CloseHandle = _api(_kernel32, "CloseHandle", wintypes.BOOL, wintypes.HANDLE)
 _LocalFree = _api(_kernel32, "LocalFree", wintypes.HLOCAL, wintypes.HLOCAL)
 _CreateMutexW = _api(_kernel32, "CreateMutexW", wintypes.HANDLE, wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+_OpenMutexW = _api(_kernel32, "OpenMutexW", wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
 _CreateMutexExW = _api(_kernel32, "CreateMutexExW", wintypes.HANDLE,
                        wintypes.LPVOID, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD)
 _ConvertSddl = _api(_advapi32, "ConvertStringSecurityDescriptorToSecurityDescriptorW", wintypes.BOOL,
@@ -92,6 +96,28 @@ def release_app_mutexes() -> None:
     """Let go of the installer mutexes early: an update's installer waits for them as gfgLock exits."""
     while _app_mutexes:
         _CloseHandle(_app_mutexes.pop())
+
+
+def hold_vault(vault_id: str) -> int:
+    """Mark a vault as open in this process until release_vault(handle); 0 when the mark couldn't be made."""
+    handle = _CreateMutexW(None, False, VAULT_OPEN_PREFIX + vault_id)
+    if not handle:
+        write_log(f"Could not mark vault {vault_id} as open: {ctypes.WinError(ctypes.get_last_error())}", "critical")
+    return handle or 0
+
+
+def release_vault(handle: int) -> None:
+    if handle:
+        _CloseHandle(handle)
+
+
+def vault_held(vault_id: str) -> bool:
+    """True while some gfgLock of this session has the vault unlocked."""
+    handle = _OpenMutexW(_SYNCHRONIZE, False, VAULT_OPEN_PREFIX + vault_id)
+    if handle:
+        _CloseHandle(handle)
+        return True
+    return False
 
 
 def folder_claim_name(folder: str) -> str:

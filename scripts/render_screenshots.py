@@ -4,14 +4,18 @@ Used to check the layout at small and large sizes in both themes, and to refresh
 screenshots. Nothing touches your settings or files: the app runs on a temporary data folder and
 sample files in a temporary folder, with a fast key derivation so the runs finish at once.
 
-    python scripts/render_screenshots.py --out screenshots
+    python scripts/render_screenshots.py --readme
     python scripts/render_screenshots.py --out build/renders --size 820x560 --size 1920x1040 --theme light --theme dark
+
+--readme renders the screenshots readme.md shows into screenshots/, under the names it uses: a name
+ending in _dark is the dark theme, any other the light one.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -39,6 +43,15 @@ SAMPLES = [("Budget 2026.xlsx", 40_960), ("Client contract.docx", 96_051), ("Pas
            ("Family photos/Birthday.jpg", 3_670_016)]
 PASSWORD = "correct horse battery staple"
 SETTLE_S = 0.4
+# Every state rendered, in order; each is saved as <state><suffix>.png.
+STATES = ("encrypt_empty", "encrypt_ready", "encrypt_options", "encrypt_done", "decrypt_wrong_password",
+          "decrypt_done", "vaults", "vault_files", "vault_recovery_key", "about", "preferences")
+# The README's screenshots: their window size, and where their sample files go, so the rows show a
+# short path (C:\gfgLock demo\Documents).
+README = ROOT / "readme.md"
+README_SHOTS = ROOT / "screenshots"
+README_SIZE = (1000, 720)
+README_SAMPLES = Path(os.environ.get("SystemDrive", "C:") + os.sep) / "gfgLock demo"
 
 
 def _settle(seconds: float = SETTLE_S) -> None:
@@ -78,7 +91,10 @@ class Renderer:
         from gfglock.controllers.app_ctrl import AppController
         from gfglock.controllers.prefs_ctrl import PrefsController
         from gfglock.controllers.update_ctrl import UpdateController
+        from gfglock.controllers.vaults_ctrl import VaultsController
         from gfglock.core.format_v2 import KdfParams, KeyRing
+        from gfglock.core.vault.registry import VaultList
+        from gfglock.services.vaults import VaultService
 
         cheap = KdfParams(memory_kib=64, iterations=1, lanes=1)
         encrypt_ctrl.KeyRing = lambda password: KeyRing(password, cheap)  # type: ignore[assignment]
@@ -88,11 +104,14 @@ class Renderer:
         self.prefs = PrefsController()
         self.prefs.set_run_controllers([self.encrypt, self.decrypt])
         self.updates = UpdateController(app_module._update_config())
+        # Vaults on a list and copies folder of their own, inside the temporary data folder.
+        self.vaults = VaultsController(VaultService(VaultList(data_dir / "vaults.json"), data_dir / "Open"))
+        self.cheap_kdf = cheap
         self.engine = QQmlApplicationEngine()
         context = self.engine.rootContext()
         for name, controller in (("appController", self.app_ctrl), ("encryptController", self.encrypt),
                                  ("decryptController", self.decrypt), ("prefsController", self.prefs),
-                                 ("updateController", self.updates)):
+                                 ("updateController", self.updates), ("vaultsController", self.vaults)):
             context.setContextProperty(name, controller)
         qml = ROOT / "gfglock" / "qml"
         self.engine.addImportPath(str(qml))
@@ -114,7 +133,7 @@ class Renderer:
 
     def show_tab(self, index: int) -> None:
         """Switch to the Encrypt (0) or Decrypt (1) tab."""
-        self.find("TabBar")[0].setProperty("currentIndex", index)
+        self.window.setProperty("currentTab", index)
         _settle()
 
     def type_password(self, encrypting: bool, password: str) -> None:
@@ -159,8 +178,8 @@ class Renderer:
         _settle()
 
 
-def render(out: Path, sizes: list[tuple[int, int]], themes: list[str], samples: Path | None, plain: bool) -> None:
-    """Render every state at every size and theme into out.
+def render(out: Path, sizes: list[tuple[int, int]], themes: list[str], samples: Path | None) -> None:
+    """Render every state at every size and theme into out, as <state>_<theme>_<width>x<height>.png.
 
     The sample files go in samples (removed afterwards when the script made it), or in a temporary
     folder under build: the system temp folder is inside AppData, which encrypting leaves alone.
@@ -170,7 +189,7 @@ def render(out: Path, sizes: list[tuple[int, int]], themes: list[str], samples: 
     try:
         for theme in themes:
             for width, height in sizes:
-                suffix = "" if plain else f"_{theme}_{width}x{height}"
+                suffix = f"_{theme}_{width}x{height}"
                 with tempfile.TemporaryDirectory(prefix="render-", dir=ROOT / "build") as temp:
                     folder = (samples or Path(temp)) / "Documents"
                     for name, size in SAMPLES:
@@ -185,26 +204,57 @@ def render(out: Path, sizes: list[tuple[int, int]], themes: list[str], samples: 
             shutil.rmtree(samples, ignore_errors=True)
 
 
+def readme_shots(readme: Path = README) -> dict[str, tuple[str, str]]:
+    """The screenshots readme shows, as {file name: (state, theme)}; a "_dark" name is the dark theme."""
+    shots = {}
+    for name in re.findall(r"\./screenshots/([\w-]+)\.png", readme.read_text(encoding="utf-8")):
+        state = name.removesuffix("_dark")
+        if state not in STATES:
+            raise SystemExit(f"{readme.name} shows screenshots/{name}.png, but there is no state named {state} "
+                             f"(the states: {', '.join(STATES)})")
+        shots[f"{name}.png"] = (state, "dark" if name.endswith("_dark") else "light")
+    return shots
+
+
+def render_readme(samples: Path | None) -> None:
+    """Render the screenshots readme.md shows into screenshots/, under the names it uses."""
+    shots = readme_shots()
+    themes = [theme for theme in ("light", "dark") if any(shot[1] == theme for shot in shots.values())]
+    width, height = README_SIZE
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="readme-", dir=ROOT / "build") as temp:
+        render(Path(temp), [README_SIZE], themes, samples or README_SAMPLES)
+        README_SHOTS.mkdir(exist_ok=True)
+        for name, (state, theme) in shots.items():
+            shutil.copyfile(Path(temp) / f"{state}_{theme}_{width}x{height}.png", README_SHOTS / name)
+            print(README_SHOTS / name)
+
+
 def _render_states(out: Path, suffix: str, folder: Path, data: Path, theme: str, width: int, height: int) -> None:
     """Render each state of one window size and theme."""
+
+    def shot(state: str) -> Path:
+        assert state in STATES, state
+        return out / f"{state}{suffix}.png"
+
     renderer = Renderer(data, theme)
     renderer.resize(width, height)
-    renderer.save(out / f"encrypt_empty{suffix}.png")
+    renderer.save(shot("encrypt_empty"))
 
     renderer.encrypt.addFiles([str(folder)])
     _wait_idle(renderer.encrypt)
     renderer.type_password(True, PASSWORD)
-    renderer.save(out / f"encrypt_ready{suffix}.png")
+    renderer.save(shot("encrypt_ready"))
     pages = renderer.find(_optionsOpen=False)
     for page in pages:
         page.setProperty("_optionsOpen", True)
-    renderer.save(out / f"encrypt_options{suffix}.png")
+    renderer.save(shot("encrypt_options"))
     for page in pages:
         page.setProperty("_optionsOpen", False)
 
     renderer.encrypt.start(PASSWORD, False, "")
     _wait_idle(renderer.encrypt)
-    renderer.save(out / f"encrypt_done{suffix}.png")
+    renderer.save(shot("encrypt_done"))
 
     renderer.show_tab(1)
     renderer.decrypt.addFiles([str(folder)])
@@ -212,20 +262,54 @@ def _render_states(out: Path, suffix: str, folder: Path, data: Path, theme: str,
     renderer.type_password(False, "wrong password")
     renderer.decrypt.start("wrong password", False, "")
     _wait_idle(renderer.decrypt)
-    renderer.save(out / f"decrypt_wrong_password{suffix}.png")
+    renderer.save(shot("decrypt_wrong_password"))
 
     renderer.type_password(False, PASSWORD)
     renderer.decrypt.start(PASSWORD, False, "")
     _wait_idle(renderer.decrypt)
-    renderer.save(out / f"decrypt_done{suffix}.png")
+    renderer.save(shot("decrypt_done"))
+
+    _render_vaults(renderer, folder, data, shot)
 
     about = renderer.find("Dialog", title="About gfgLock")[0]
     about.metaObject().invokeMethod(about, "open")
-    renderer.save(out / f"about{suffix}.png")
+    renderer.save(shot("about"))
     about.metaObject().invokeMethod(about, "close")
-    renderer.save_preferences(out / f"preferences{suffix}.png", width, height)
+    renderer.save_preferences(shot("preferences"), width, height)
     renderer.engine.deleteLater()
     _settle()
+
+
+def _render_vaults(renderer: Renderer, folder: Path, data: Path, shot) -> None:
+    """The Vaults tab with an open sealed vault and a locked one that takes files while locked, an open
+    vault's files, and the recovery-key step."""
+    from gfglock.core.vault.vault import Vault
+
+    service = renderer.vaults.service
+    service._settings = lambda: {"open_mode": "copies", "auto_lock_minutes": 60}  # no drive in a render
+    personal, _key = Vault.create(data / "Vaults" / "Personal", "Personal", PASSWORD, renderer.cheap_kdf)
+    for name, _size in SAMPLES:
+        personal.add_file(folder / name, name)
+    service.adopt(personal)
+    downloads, key = Vault.create(data / "Vaults" / "Downloads", "Downloads", PASSWORD, renderer.cheap_kdf,
+                                  takes_locked_files=True)
+    downloads.close()
+    service.vault_list.add(data / "Vaults" / "Downloads", "Downloads")
+    renderer.vaults.changed.emit()
+    renderer.vaults.closeBrowser()
+    renderer.show_tab(2)
+    renderer.save(shot("vaults"))
+    renderer.vaults.browse(personal.vault_id, "")
+    renderer.save(shot("vault_files"))
+    renderer.vaults.closeBrowser()
+    dialog = renderer.find("Dialog", title="Save the recovery key for ")[0]
+    for name, value in (("vaultId", personal.vault_id), ("vaultName", "Personal"), ("key", key)):
+        dialog.setProperty(name, value)
+    dialog.metaObject().invokeMethod(dialog, "open")
+    renderer.save(shot("vault_recovery_key"))
+    dialog.metaObject().invokeMethod(dialog, "close")
+    service.lock_all()
+    renderer.show_tab(0)
 
 
 def _size(text: str) -> tuple[int, int]:
@@ -235,21 +319,27 @@ def _size(text: str) -> tuple[int, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--readme", action="store_true",
+                        help=f"render the screenshots readme.md shows into screenshots/ "
+                             f"({README_SIZE[0]}x{README_SIZE[1]}, sample files in {README_SAMPLES})")
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "renders", help="folder for the PNG files")
     parser.add_argument("--size", type=_size, action="append", help="window size, such as 820x560 (repeatable)")
     parser.add_argument("--theme", choices=("light", "dark"), action="append", help="theme (repeatable)")
     parser.add_argument("--samples", type=Path,
                         help="make the sample files in DIR/Documents, so the rows show a tidy path (removed after)")
-    parser.add_argument("--plain-names", action="store_true",
-                        help="name the files encrypt_ready.png and so on, as the README uses them (one size and theme)")
     args = parser.parse_args()
-    QQuickStyle.setStyle("Material")
+    if args.readme and (args.size or args.theme or args.out != parser.get_default("out")):
+        parser.error("--readme takes its size, themes, and folder from readme.md; leave out --size, --theme, and --out")
+    QQuickStyle.setStyle("GfglockStyle")  # as app.py: Material with the app's own tooltip
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     # The offscreen platform's font list names Windows' variable Segoe UI differently; its static
     # sibling looks the same at these sizes.
     QFont.insertSubstitution("Segoe UI Variable Text", "Segoe UI")
-    render(args.out, args.size or [(820, 560)], args.theme or ["light"], args.samples, args.plain_names)
+    if args.readme:
+        render_readme(args.samples)
+    else:
+        render(args.out, args.size or [(820, 560)], args.theme or ["light"], args.samples)
 
 
 if __name__ == "__main__":

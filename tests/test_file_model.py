@@ -38,6 +38,16 @@ def _paths(model: FileListModel) -> list:
     return [model.data(model.index(row), FileListModel.PathRole) for row in range(model.rowCount())]
 
 
+def _names(model: FileListModel) -> list:
+    """The file names in the view's order."""
+    return [os.path.basename(path) for path in _paths(model)]
+
+
+def _row(model: FileListModel, tmp_path, name: str) -> int:
+    """The view row showing a file."""
+    return _paths(model).index(_path(tmp_path, name))
+
+
 def _counts(model: FileListModel) -> tuple:
     """(runnable, finished, failed) as QML reads them."""
     return model.runnableCount, model.finishedCount, model.failedCount
@@ -369,7 +379,8 @@ class TestResults:
                          output=str(tmp_path / "a.txt.gfglock"))
         model.set_status(str(tmp_path / "b.txt"), "failed", message="Wrong password")
         model.set_status(str(tmp_path / "c.txt"), "skipped", message="Already encrypted")
-        assert model.data(model.index(0), FileListModel.MessageRole) == "Saved as a.txt.gfglock"
+        row = _row(model, tmp_path, "a.txt")
+        assert model.data(model.index(row), FileListModel.MessageRole) == "Saved as a.txt.gfglock"
         assert _counts(model) == (1, 2, 1)
         assert model.runnable_paths() == [_path(tmp_path, "b.txt")]
         _settle(model)
@@ -425,9 +436,9 @@ class TestIncrementalCounts:
         for i, status in enumerate(["working", "done", "failed", "skipped", "done", "failed"]):
             model.set_status(str(tmp_path / names[i]), status)
         assert _counts(model) == _brute_counts(model) == (6, 3, 2)
-        model.removeAt(1)                       # a done row
+        model.removeAt(_row(model, tmp_path, "f1.txt"))  # a done row
         assert _counts(model) == _brute_counts(model) == (6, 2, 2)
-        model.toggleSelection(1)                # f2.txt, failed
+        model.toggleSelection(_row(model, tmp_path, "f2.txt"))  # a failed row
         model.removeSelected()
         assert _counts(model) == _brute_counts(model) == (5, 2, 1)
         model.removeFinished()
@@ -527,19 +538,20 @@ class TestFailedFiles:
         model.reset_for_run(model.runnable_paths())
         assert not model.failedOnly
 
-    def test_select_failed_and_failed_first(self, model, tmp_path):
+    def test_select_failed(self, model, tmp_path):
         self._run(model, tmp_path)
         model.selectFailed()
         assert model.getSelectedNamesText() == "b.txt\nd.gfglck"
-        model.move_failed_first()
-        assert [os.path.basename(p) for p in _paths(model)] == ["b.txt", "d.gfglck", "a.txt", "c.txt"]
-        assert model.getSelectedNamesText() == "b.txt\nd.gfglck"  # the selection moved with its rows
+        # The failed files come first in the list.
+        assert [model.data(model.index(row), FileListModel.SelectedRole) for row in range(4)] == [
+            True, True, False, False]
 
     def test_results_text_and_legacy_count(self, model, tmp_path):
         self._run(model, tmp_path)
-        lines = model.resultsText().splitlines()
-        assert lines[0] == f"{_path(tmp_path, 'a.txt')}\tDone\tSaved as a.txt.gfglock"
+        lines = model.resultsText().splitlines()  # in the list's order: failed, waiting, done
+        assert lines[0] == f"{_path(tmp_path, 'b.txt')}\tFailed\tThe file is open in another program"
         assert lines[2] == f"{_path(tmp_path, 'c.txt')}\tWaiting"
+        assert lines[3] == f"{_path(tmp_path, 'a.txt')}\tDone\tSaved as a.txt.gfglock"
         assert model.legacyCount == 1
 
     def test_checked_files_can_still_run(self, model, tmp_path):
@@ -547,3 +559,128 @@ class TestFailedFiles:
         model.set_status(_path(tmp_path, "a.gfglock"), "checked", message="The password is right")
         model.flush_counts()
         assert model.runnableCount == 1 and model.outputAt(0) == ""
+
+
+class TestListOrder:
+    """What is happening comes first: working, failed, still to run, finished; each group in added order."""
+
+    @staticmethod
+    def _moves(model):
+        """Every row move as (start, end, destination row), recorded from now on."""
+        moves = []
+        model.rowsMoved.connect(lambda _parent, start, end, _destination, row: moves.append((start, end, row)))
+        return moves
+
+    @staticmethod
+    def _resets(model):
+        resets = []
+        model.modelReset.connect(lambda: resets.append(True))
+        return resets
+
+    def test_groups_come_in_order_each_in_added_order(self, model, tmp_path):
+        _populate(model, tmp_path, [f"f{i}.txt" for i in range(8)])
+        for name, status in [("f0.txt", "done"), ("f1.txt", "failed"), ("f2.txt", "working"),
+                             ("f3.txt", "skipped"), ("f4.txt", "checked"), ("f5.txt", "failed"),
+                             ("f6.txt", "working")]:
+            model.set_status(_path(tmp_path, name), status)
+        assert _names(model) == ["f2.txt", "f6.txt", "f1.txt", "f5.txt", "f4.txt", "f7.txt", "f0.txt", "f3.txt"]
+
+    def test_before_a_run_the_list_keeps_the_added_order(self, model, tmp_path):
+        _populate(model, tmp_path, ["c.txt", "a.txt"])
+        _populate(model, tmp_path, ["b.txt"])
+        assert _names(model) == ["c.txt", "a.txt", "b.txt"]
+
+    def test_a_finished_file_takes_its_added_place_among_the_done(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt", "c.txt", "d.txt"])
+        for name in ("a.txt", "c.txt"):
+            model.set_status(_path(tmp_path, name), "done")
+        assert _names(model) == ["b.txt", "d.txt", "a.txt", "c.txt"]
+        model.set_status(_path(tmp_path, "b.txt"), "working")
+        model.set_status(_path(tmp_path, "b.txt"), "done", message="Saved as b.txt.gfglock")
+        assert _names(model) == ["d.txt", "a.txt", "b.txt", "c.txt"]  # between a and c, not at the bottom
+        row = _row(model, tmp_path, "b.txt")
+        assert model.data(model.index(row), FileListModel.MessageRole) == "Saved as b.txt.gfglock"
+
+    def test_moves_signal_row_moves_not_a_reset(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt", "c.txt"])
+        moves, resets = self._moves(model), self._resets(model)
+        model.set_status(_path(tmp_path, "a.txt"), "done")     # the top row to the bottom
+        model.set_status(_path(tmp_path, "c.txt"), "working")  # then the middle row to the top
+        model.set_status(_path(tmp_path, "c.txt"), "working", progress=0.5)  # same group: no move
+        assert moves == [(0, 0, 3), (1, 1, 0)] and resets == []
+        assert _names(model) == ["c.txt", "b.txt", "a.txt"]
+
+    def test_new_files_join_the_waiting_ones_before_the_finished(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt"])
+        model.set_status(_path(tmp_path, "a.txt"), "done")
+        inserted = []
+        model.rowsInserted.connect(lambda _parent, first, last: inserted.append((first, last)))
+        _populate(model, tmp_path, ["c.txt", "d.txt"])
+        assert inserted == [(1, 2)]
+        assert _names(model) == ["b.txt", "c.txt", "d.txt", "a.txt"]
+
+    def test_the_selection_follows_its_files(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt", "c.txt", "d.txt"])
+        model.selectRange(1, 2)  # b and c
+        changes = []
+        model.selectionChanged.connect(lambda: changes.append(True))
+        model.set_status(_path(tmp_path, "b.txt"), "done")
+        model.set_status(_path(tmp_path, "d.txt"), "working")
+        model.set_status(_path(tmp_path, "a.txt"), "failed")
+        assert _names(model) == ["d.txt", "a.txt", "c.txt", "b.txt"]
+        assert [model.data(model.index(row), FileListModel.SelectedRole) for row in range(4)] == [
+            False, False, True, True]
+        assert model.getSelectedNamesText() == "c.txt\nb.txt" and model.selectedCount == 2
+        assert changes == []  # moving rows doesn't change what is selected
+        model.removeSelected()
+        assert _names(model) == ["d.txt", "a.txt"] and model.selectedCount == 0
+
+    def test_show_failed_only_follows_moves(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt", "c.txt", "d.txt"])
+        for name in ("b.txt", "d.txt"):
+            model.set_status(_path(tmp_path, name), "failed")
+        model.setFailedOnly(True)
+        assert _names(model) == ["b.txt", "d.txt"]
+        moves = self._moves(model)
+        model.set_status(_path(tmp_path, "a.txt"), "done")     # not shown: the view is unchanged
+        model.set_status(_path(tmp_path, "d.txt"), "working")  # shown: it goes above b in the view
+        assert moves == [(1, 1, 0)] and _names(model) == ["d.txt", "b.txt"]
+        model.toggleSelection(0)
+        assert model.getSelectedNamesText() == "d.txt" and model.failedCount == 1
+        assert model.locationAt(1) == _path(tmp_path, "b.txt")
+        model.setFailedOnly(False)
+        assert _names(model) == ["d.txt", "b.txt", "c.txt", "a.txt"]
+
+    def test_a_run_takes_the_files_in_added_order_and_moves_the_failed_back(self, model, tmp_path):
+        _populate(model, tmp_path, ["a.txt", "b.txt", "c.txt", "d.txt"])
+        model.set_status(_path(tmp_path, "a.txt"), "done")
+        model.set_status(_path(tmp_path, "c.txt"), "failed")
+        assert _names(model) == ["c.txt", "b.txt", "d.txt", "a.txt"]
+        paths = model.runnable_paths()
+        assert paths == [_path(tmp_path, name) for name in ("b.txt", "c.txt", "d.txt")]
+        moves, resets = self._moves(model), self._resets(model)
+        model.reset_for_run(paths)
+        assert _names(model) == ["b.txt", "c.txt", "d.txt", "a.txt"]
+        assert len(moves) == 1 and resets == []
+        assert _counts(model) == _brute_counts(model) == (3, 1, 0)
+
+    def test_many_failed_files_run_again_in_one_reset(self, model, tmp_path):
+        names = [f"{i:03}.txt" for i in range(300)]
+        _populate(model, tmp_path, names)
+        for name in names[::2]:  # every other file failed, so most would have to move
+            model.set_status(_path(tmp_path, name), "failed")
+        moves, resets = self._moves(model), self._resets(model)
+        model.reset_for_run(model.runnable_paths())
+        assert resets == [True] and moves == []
+        assert _names(model) == names
+
+    def test_a_status_change_does_not_walk_the_list(self, model, tmp_path):
+        paths = [str(tmp_path / f"{i}.txt") for i in range(20_000)]
+        model.add_scanned([(path, 1) for path in paths])
+        model.selectAll()
+        start = time.perf_counter()
+        for path in paths[:2_000]:
+            model.set_status(path, "working")
+            model.set_status(path, "done")  # from the top of the list to the bottom
+        assert time.perf_counter() - start < 2.0
+        assert model.selectedCount == 20_000 and model.data(model.index(19_999), FileListModel.SelectedRole)

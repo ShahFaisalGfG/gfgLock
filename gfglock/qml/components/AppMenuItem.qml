@@ -41,7 +41,8 @@ MenuItem {
     background: Rectangle {
         implicitWidth: 160
         radius: Theme.radius
-        color: !item.enabled || !item.highlighted ? "transparent"
+        color: !item.enabled || !item.highlighted ? Qt.alpha(Theme.surfaceHover, 0)
             : item.danger ? Theme.dangerSoft : Theme.surfaceHover
+        Behavior on color { ColorAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
     }
 }

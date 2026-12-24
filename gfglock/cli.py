@@ -25,6 +25,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
+from gfglock import cli_vaults
 from gfglock.config.defaults import AlgorithmDefaults, AppInfo
 from gfglock.core import batch, file_ops, passwords, reasons
 from gfglock.core.batch import BatchRun, RunListener, RunOptions, RunResult
@@ -157,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     put.add_argument("key", help="such as encryption.cpu_threads")
     put.add_argument("value", help="the new value: true or false, a number, or text")
     actions.add_parser("reset", parents=[output], help="every preference back to its default")
+
+    cli_vaults.add_vault_commands(commands, output, secret)
 
     skill = commands.add_parser("skill", help="the Agent Skill that teaches AI coding agents to use gfglock",
                                 description="The Agent Skill that teaches AI coding agents to use gfglock.")
@@ -524,6 +527,9 @@ _CHOICES = {
     "decryption.cpu_threads": f"1 to {os.cpu_count() or 1}",
     "encryption.output_dir": "a full folder path, or an empty value for next to each file",
     "decryption.output_dir": "a full folder path, or an empty value for next to each file",
+    "vaults.open_mode": "drive (a drive in File Explorer) or copies (temporary decrypted copies)",
+    "vaults.auto_lock_minutes": "5, 15, 30, 60, 120, or 0 (never)",
+    "vaults.drive_letter": "a letter from D to Z",
 }
 
 
@@ -597,6 +603,8 @@ def run(argv: Sequence[str] | None = None) -> int:
             return run_files(args.command, args, out)
         if args.command == "info":
             return run_info(args, out)
+        if args.command == "vault":
+            return cli_vaults.run_vault(args, out.json, read_password)
         return run_settings(args, out)
     except InputError as error:
         if args.command in ("encrypt", "decrypt", "verify"):
@@ -616,9 +624,13 @@ def console_safe() -> None:
             reconfigure(errors="replace")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """gfglock's entry point: the same settings and logs as the app, Ctrl+C as a clean stop."""
-    if getattr(sys, "frozen", False):
+def main(argv: Sequence[str] | None = None, in_app_exe: bool = False) -> int:
+    """gfglock's entry point: the same settings and logs as the app, Ctrl+C as a clean stop.
+
+    `in_app_exe` is set when gfgLock.exe itself was started with `cli` (the portable exe), which
+    finds its data folder as the window does.
+    """
+    if getattr(sys, "frozen", False) and not in_app_exe:
         paths.use_app_folder(1)  # bin\gfglock.exe sits one folder below gfgLock.exe
     console_safe()
     args = list(sys.argv[1:] if argv is None else argv)

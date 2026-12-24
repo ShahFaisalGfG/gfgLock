@@ -8,7 +8,7 @@ class AppInfo:
     """Application information and metadata."""
 
     APP_NAME = "gfgLock"
-    APP_VERSION = "3.2.1"
+    APP_VERSION = "3.2.2"
     APP_AUTHOR = "Shah Faisal"
     APP_DESCRIPTION = "Lock files and folders with a password, using strong encryption"
 
@@ -35,10 +35,12 @@ ytmtA7WdH052ZQuqMKUmPEcBn+GK67An11Ny+SJ32MKvMaB3X206A+ofVg==
 
 
 class UpdateDefaults:
-    """Default update preferences: check once a day, and install in the background."""
+    """Default update preferences: check once a day, and install in the background, but not over a
+    metered connection (mobile data, a hotspot, or one Windows was told to treat as limited)."""
 
     AUTO_CHECK = True
     AUTO_INSTALL = True
+    ALLOW_METERED = False
 
 
 def _get_cpu_thread_count() -> int:
@@ -147,6 +149,20 @@ class NotificationDefaults:
     OPERATION_NOTIFICATIONS = True
 
 
+class VaultDefaults:
+    """Default vault preferences (Preferences > Vaults); a vault's own menu can override the first two."""
+
+    # "drive" opens a vault as a drive in File Explorer (needs WinFsp); "copies" opens each file as a
+    # temporary decrypted copy.
+    OPEN_MODES = ("drive", "copies")
+    OPEN_MODE = "drive"
+    # Minutes without any reading or writing before an open vault locks; 0 never locks on its own.
+    AUTO_LOCK_CHOICES = (5, 15, 30, 60, 120, 0)
+    AUTO_LOCK_MINUTES = 60
+    LOCK_ON_SESSION = True  # lock every vault when Windows locks, sleeps, or signs out
+    DRIVE_LETTER = "V"  # the letter to try first; the next free one is used when it is taken
+
+
 def get_default_settings() -> Dict[str, Any]:
     """Return complete default settings dictionary."""
     return {
@@ -172,6 +188,13 @@ def get_default_settings() -> Dict[str, Any]:
             "operation_notifications": NotificationDefaults.OPERATION_NOTIFICATIONS,
             "auto_check_updates": UpdateDefaults.AUTO_CHECK,
             "auto_install_updates": UpdateDefaults.AUTO_INSTALL,
+            "allow_metered_updates": UpdateDefaults.ALLOW_METERED,
+        },
+        "vaults": {
+            "open_mode": VaultDefaults.OPEN_MODE,
+            "auto_lock_minutes": VaultDefaults.AUTO_LOCK_MINUTES,
+            "lock_on_session": VaultDefaults.LOCK_ON_SESSION,
+            "drive_letter": VaultDefaults.DRIVE_LETTER,
         },
         # The installer's connection choices as this user's settings last applied them
         # ("UpdateChecks=1"); see utils/install_choices.py.

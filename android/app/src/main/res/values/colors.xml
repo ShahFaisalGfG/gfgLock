@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_background">#FF0B62C4</color>
+    <!-- The kit's background for gfgLock's blue (light), shown while the app starts. -->
+    <color name="window_background">#FFF9FBFE</color>
+</resources>

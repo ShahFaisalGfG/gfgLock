@@ -1,0 +1,650 @@
+{
+ "files": [
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 20,
+   "data": {
+    "length": 3000,
+    "seed": "report"
+   },
+   "file": "v2/report.docx.gfglock",
+   "file_key": "ced6c9ed8a969010478689c57e3644abf37bc6af12600a9c01b0c6133861655f",
+   "header": "4746474c4f434b0201010004000000000003041400388b546ec26bb4cdea0ad60abe0104f070e23b39ad4edd6e851a0e591854ed82b104c09c02b96e",
+   "kdf": {
+    "iterations": 3,
+    "lanes": 4,
+    "memory_kib": 262144
+   },
+   "metadata": "000b7265706f72742e646f6378187e8a260c908000",
+   "mtime_ns": 1765000000000000000,
+   "name": "report.docx",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "07cfd222e616cb558874c420b58266123c2a1af9463a46092b2758c845d181fd"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 20,
+   "data": {
+    "length": 5000,
+    "seed": "photo"
+   },
+   "file": "v2/photo.jpg.gfgcha",
+   "file_key": "eb50db0fd8cb84341b26e0dd471c72adc238b03d0567466cd02e0a278df3cd64",
+   "header": "4746474c4f434b0202010000004000000001011400db2e7a9bb296de5a90b7a505cff2bb623b52fd37bcb0c898b107b34b6d129c8b9d47bb293d215b",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "000970686f746f2e6a706717979cfe362a0001",
+   "mtime_ns": 1700000000000000001,
+   "name": "photo.jpg",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "dd3feecb2b46195e3f9170250272dcaeb9557893da2f05320d5861f7f4e6de5a"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 20,
+   "data": {
+    "length": 77,
+    "seed": "unicode"
+   },
+   "file": "v2/unicode.gfglock",
+   "file_key": "69686d83330b0dde4bdac3e02a33fab0f41241a99b617bbc31fa4ed6e4f57813",
+   "header": "4746474c4f434b0201010000004000000001011400db2e7a9bb296de5a90b7a505cff2bb62af4717d380c9f7c585476c738a2aa1a724a0d19d63adf5",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "001b52c3a973756dc3a920e5b1a5e6adb4e69bb820f09f93842e747874fffffffed5fa0e00",
+   "mtime_ns": -5000000000,
+   "name": "R\u00e9sum\u00e9 \u5c65\u6b74\u66f8 \ud83d\udcc4.txt",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "4887d557ca0b573796e2a0dd091cf17f0dd784bd5cb141c023ad2fe2d2a37065"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 0,
+    "seed": "gcm-empty"
+   },
+   "file": "v2/gcm-empty.bin.gfglock",
+   "file_key": "b3bb44ab3cc9b5137fa78f8406ed3a02f7bd7abba9e4f6079d4cea9e426b24bf",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d0563b6272ae5ad3c0948260b998064ee05e69983e9cdfedb",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65520,
+    "seed": "gcm-one-short"
+   },
+   "file": "v2/gcm-one-short.bin.gfglock",
+   "file_key": "47729624422a544081440f572bccf979c345e51ab57f0a80ffa1f999dbe82355",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d050bcd2cb738bd7cabe329e4a2ca48030813d023990e866f",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "eccf1ceba33042ecc2151c9bffca30279c70c1ec9c20acb94cea5a31db799cd5"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65521,
+    "seed": "gcm-exact"
+   },
+   "file": "v2/gcm-exact.bin.gfglock",
+   "file_key": "c5d3145e11996b60c749354f54d50fe5007cac0123254b45f8e390fc26912a31",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d05f4a098456c2f745546232f38dc18ea175ad669893f0eb0",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e7fffffffffffffff",
+   "mtime_ns": 9223372036854775807,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "1c29277aaf9ccf31d6b68ed73a906fea0da886eb093ac2d01fb8ac88dfba0546"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65522,
+    "seed": "gcm-one-over"
+   },
+   "file": "v2/gcm-one-over.bin.gfglock",
+   "file_key": "18559a2e7b7760b7d463dd376803a844467d68d1bb6e1f484e202338a5f00eeb",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d0553a883c1514854918eec6169b2170cbe9655feb8410599",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "1a5d5097539f1167afd613f397cd993ac06869e665f5e0d034307ecbabf53570"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 131057,
+    "seed": "gcm-two-exact"
+   },
+   "file": "v2/gcm-two-exact.bin.gfglock",
+   "file_key": "8ceab2f0ec7429f95ee37ef7881c19f92c776a1531dcbdee0d3007212af716fb",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d051fa08e6f7432f7f04889a56ec07670effcb4893bf19a3a",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "7d62a3c99c1cf64882911ede74a6c61a2b3d8759bdf678e3b9860518e5776533"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 131062,
+    "seed": "gcm-two-over"
+   },
+   "file": "v2/gcm-two-over.bin.gfglock",
+   "file_key": "3b935886475c1ceffbbbf415a7ded40e2f1ad836f62ef03a5e6b85c19112a913",
+   "header": "4746474c4f434b0201010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d059ae25ad970fd5efc446e98e47128bdedce2a4db698ebe8",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "f8caf28071e339e1c1507e20aaa1ce13d0f1b3befb3ca1157450ace5d543cd50"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 0,
+    "seed": "chacha-empty"
+   },
+   "file": "v2/chacha-empty.bin.gfgcha",
+   "file_key": "1d1c3e8c2c08374d53da9819e185fab0a27cefdf887a75056d3262e59fcbcbb8",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d050324295a35823d6aacec9cd863300aa148c9b01dfd9e50",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65520,
+    "seed": "chacha-one-short"
+   },
+   "file": "v2/chacha-one-short.bin.gfgcha",
+   "file_key": "8f8076804813a1f0bc37ceae75f1e6d848aba0f0d65d1902b82ee82ab25fd3bc",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d0527c22d8c32fca16c049e337541e305e6c17c51c7ee8a5b",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "2aff60dad9aab9e1c7a028fa2793338cd1c1b6cb36d6fce0ecbdbdd2f854ee2e"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65521,
+    "seed": "chacha-exact"
+   },
+   "file": "v2/chacha-exact.bin.gfgcha",
+   "file_key": "7b3a847bc06bf697c3ec7bae2f777f11f84713806ee96be69d89359e787a9460",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d05488d920344052a14c27f1b3715175637cd4896966a2e39",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e7fffffffffffffff",
+   "mtime_ns": 9223372036854775807,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "b99b4a14db95a959a526e2dfc57ac4091f524110623726f0332357b3996bbb99"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 65522,
+    "seed": "chacha-one-over"
+   },
+   "file": "v2/chacha-one-over.bin.gfgcha",
+   "file_key": "d34a49d9486696f53ffb8a0c2f3512f12a7bbacde718549d05c44a396e108eb3",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d056329603ac3b3bcfdda1d6970d398531cbf7ef7c826d028",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "d07de42476722fe17e257eb8f3c3e65b1380c5d3fcf71adf9da9fcfe1745f159"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 131057,
+    "seed": "chacha-two-exact"
+   },
+   "file": "v2/chacha-two-exact.bin.gfgcha",
+   "file_key": "b85ddb1dbc9a65cfe350936eb163d5a27694cbb6e79bda80fd902e3bb30a2ba7",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d05bbdf6cc469cbeae3c2bec1f146076a068bc2bd08e705c4",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "a4ad1a4da8ba5e63fb6af24a70f56e737b835d170ae24b2a7d6041a91825766d"
+  },
+  {
+   "algorithm": "chacha",
+   "chunk_log2": 16,
+   "data": {
+    "length": 131062,
+    "seed": "chacha-two-over"
+   },
+   "file": "v2/chacha-two-over.bin.gfgcha",
+   "file_key": "bf1892e2047b48f35d57316f5f3ba926bb26b54be00fb402a19b6c51732490b8",
+   "header": "4746474c4f434b0202010000004000000001011000fa2681ed3c63d1a5b64d4e63ca173d05875445b3dab8b7af81af4315b78931ef1244946e268642",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0005612e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "a.bin",
+   "password": "boundary \u00e9",
+   "sha256": "ec2e9a7e92680468b758f52e4c7649d8fa278f4173c7970dbc1b2cda25069ff8"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 24,
+   "data": {
+    "length": 100,
+    "seed": "chunk24"
+   },
+   "file": "v2/chunk24.gfglock",
+   "file_key": "a8f469c79231ce3c7112cdf266c0f52a369735060b72feb7772d3923206b6fc6",
+   "header": "4746474c4f434b0201010000004000000001011800fa2681ed3c63d1a5b64d4e63ca173d05b2ab23d5e52b06ac2cd59a2d0f59d77a3069cadc406d80",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "000e626967206368756e6b732e62696e0000000000000001",
+   "mtime_ns": 1,
+   "name": "big chunks.bin",
+   "password": "boundary \u00e9",
+   "sha256": "020f7a041b8e6fc7411fceb55b17785a461dd6fcf1e170dc226ef9a24c0f6931"
+  },
+  {
+   "algorithm": "gcm",
+   "chunk_log2": 16,
+   "data": {
+    "length": 196708,
+    "seed": "tamper"
+   },
+   "file": "v2/tamper-base.gfglock",
+   "file_key": "ff282f9e5b671a6e90fd3be6cb7dccb36252ed934d1502558c3d6dcde9dec09b",
+   "header": "4746474c4f434b02010100000040000000010110009a57ee6aa6ece06e1b3f433c4d654d075f5184621b0a80c3e161a9ba8cba0919ec81d49a62cc19",
+   "kdf": {
+    "iterations": 1,
+    "lanes": 1,
+    "memory_kib": 64
+   },
+   "metadata": "0008626173652e62696e0000000000000000",
+   "mtime_ns": 0,
+   "name": "base.bin",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "cc6baa863b80581f6ac83393c027393cd1fc085cb37db5690cce9366cefb154a"
+  }
+ ],
+ "metadata": [
+  {
+   "mtime_ns": 0,
+   "name": "a",
+   "packed": "0001610000000000000000"
+  },
+  {
+   "mtime_ns": -1,
+   "name": "report.docx",
+   "packed": "000b7265706f72742e646f6378ffffffffffffffff"
+  },
+  {
+   "mtime_ns": 9223372036854775807,
+   "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "packed": "0400787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787fffffffffffffff"
+  },
+  {
+   "mtime_ns": -9223372036854775808,
+   "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+   "packed": "0400c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a98000000000000000"
+  }
+ ],
+ "metadata_errors": [
+  {
+   "error": "the file name is too long to store",
+   "name": ""
+  },
+  {
+   "error": "the file name is too long to store",
+   "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "error": "the file name is too long to store",
+   "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+  }
+ ],
+ "sizes": [
+  {
+   "chunk_log2": 16,
+   "data_size": 0,
+   "encrypted_size": 87,
+   "name": "a"
+  },
+  {
+   "chunk_log2": 16,
+   "data_size": 65525,
+   "encrypted_size": 65612,
+   "name": "a"
+  },
+  {
+   "chunk_log2": 16,
+   "data_size": 65526,
+   "encrypted_size": 65629,
+   "name": "a"
+  },
+  {
+   "chunk_log2": 20,
+   "data_size": 1000000000,
+   "encrypted_size": 1000015343,
+   "name": "movie.mkv"
+  },
+  {
+   "chunk_log2": 24,
+   "data_size": 5,
+   "encrypted_size": 96,
+   "name": "\u00e9t\u00e9"
+  }
+ ],
+ "tampered": [
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "flip": 65
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "flip-chunk0",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "flip": 196849
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "flip-tag-last",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "flip": 59
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "flip-nonce-prefix",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "flip": 26
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "flip-kdf-salt",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 196849
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "truncate-1",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 196732
+   },
+   "error": "the file is truncated or corrupted",
+   "label": "truncate-to-tag",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 70
+   },
+   "error": "the file is truncated or corrupted",
+   "label": "truncate-header",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 60
+   },
+   "error": "the file is truncated or corrupted",
+   "label": "header-only",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 5
+   },
+   "error": "the file is too small to be a valid encrypted file",
+   "label": "too-small",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "cut": 196716
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "drop-last-chunk",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "swap": [
+     60,
+     65612,
+     65552
+    ]
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "swap-chunks",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "append": "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "error": "wrong password, or the file is damaged",
+   "label": "extra-bytes",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "03",
+    "set": 7
+   },
+   "error": "the file was made by a newer gfgLock version",
+   "label": "newer-version",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "01",
+    "set": 7
+   },
+   "error": "not a gfgLock v2 file",
+   "label": "old-version",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "09",
+    "set": 8
+   },
+   "error": "the file uses an encryption method this version doesn't know",
+   "label": "unknown-algorithm",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "02",
+    "set": 9
+   },
+   "error": "the file was made by a newer gfgLock version",
+   "label": "unknown-kdf",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "01",
+    "set": 20
+   },
+   "error": "the file was made by a newer gfgLock version",
+   "label": "flags",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "0f",
+    "set": 19
+   },
+   "error": "unsupported chunk size",
+   "label": "chunk-15",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "19",
+    "set": 19
+   },
+   "error": "unsupported chunk size",
+   "label": "chunk-25",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "00200000",
+    "set": 10
+   },
+   "error": "unsupported key derivation memory",
+   "label": "memory-huge",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "00000000",
+    "set": 14
+   },
+   "error": "unsupported key derivation iterations",
+   "label": "iterations-0",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {
+    "bytes": "11",
+    "set": 18
+   },
+   "error": "unsupported key derivation lanes",
+   "label": "lanes-17",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "base": "v2/tamper-base.gfglock",
+   "change": {},
+   "error": "wrong password, or the file is damaged",
+   "label": "wrong-password",
+   "password": "wrong password"
+  }
+ ]
+}

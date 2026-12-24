@@ -32,7 +32,7 @@ class TestGetDefaultSettings:
     def test_top_level_keys_present(self):
         """All expected top-level setting groups must be present."""
         defaults = settings_mod.get_default_settings()
-        assert set(defaults.keys()) == {"theme", "encryption", "decryption", "advanced", "install"}
+        assert set(defaults.keys()) == {"theme", "encryption", "decryption", "advanced", "vaults", "install"}
 
     def test_known_default_values(self):
         """A few representative default values must match the documented defaults."""
@@ -40,12 +40,24 @@ class TestGetDefaultSettings:
         assert defaults["advanced"]["encryption_mode"] == "aes256_gcm"
         assert defaults["advanced"]["enable_logs"] is False
         assert defaults["theme"] == "system"
+        assert defaults["vaults"] == {"open_mode": "drive", "auto_lock_minutes": 60, "lock_on_session": True,
+                                      "drive_letter": "V"}
 
     def test_updates_are_checked_and_installed_by_default(self):
         """Both update switches start on; Preferences can turn either off."""
         advanced = settings_mod.get_default_settings()["advanced"]
         assert advanced["auto_check_updates"] is True
         assert advanced["auto_install_updates"] is True
+
+    def test_metered_connections_wait_by_default(self):
+        """Automatic updates don't download over a metered connection until Preferences allows it."""
+        assert settings_mod.get_default_settings()["advanced"]["allow_metered_updates"] is False
+
+    def test_a_metered_choice_that_isnt_true_or_false_is_dropped(self):
+        defaults = settings_mod.get_default_settings()
+        kept = settings_mod.drop_invalid({"advanced": {"allow_metered_updates": True}}, defaults)
+        dropped = settings_mod.drop_invalid({"advanced": {"allow_metered_updates": "yes"}}, defaults)
+        assert kept == {"advanced": {"allow_metered_updates": True}} and dropped == {"advanced": {}}
 
 
 class TestLoadSettings:

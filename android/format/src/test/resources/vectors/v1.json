@@ -1,0 +1,195 @@
+{
+ "desktop_3_1": [
+  {
+   "algorithm": "gcm",
+   "file": "v1/desktop-3.1/20261021120000_a1b2c3d4.gfglock",
+   "name": "72c3a973756dc3a920c3bc2e706466",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "cfb",
+   "file": "v1/desktop-3.1/20261021120500_e5f6a7b8.gfglck",
+   "name": "73656372657420706c616e2e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "gcm",
+   "file": "v1/desktop-3.1/empty.txt.gfglock",
+   "name": "656d7074792e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "size": 0
+  },
+  {
+   "algorithm": "chacha",
+   "file": "v1/desktop-3.1/fallback.bin.gfgcha",
+   "name": "66616c6c6261636b2e62696e",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "gcm",
+   "file": "v1/desktop-3.1/fallback.bin.gfglock",
+   "name": "66616c6c6261636b2e62696e",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "cfb",
+   "file": "v1/desktop-3.1/notes.txt.gfglck",
+   "name": "6e6f7465732e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "chacha",
+   "file": "v1/desktop-3.1/photo.jpg.gfgcha",
+   "name": "70686f746f2e6a7067",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  },
+  {
+   "algorithm": "gcm",
+   "file": "v1/desktop-3.1/report.docx.gfglock",
+   "name": "7265706f72742e646f6378",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "ac1178f071c5c8f9a1f649723286384d37ce1cb61bfc3f43f1cdba842d1272de",
+   "size": 7560
+  }
+ ],
+ "files": [
+  {
+   "algorithm": "gcm",
+   "data": {
+    "length": 5000,
+    "seed": "v1 gcm plain"
+   },
+   "file": "v1/gcm-plain.gfglock",
+   "name": "6e6f7465732e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "6ce56a802ba2d3d542e3257ae4d12c7bc4c5c846162e8dfaebd5e954304bafcf"
+  },
+  {
+   "algorithm": "gcm",
+   "data": {
+    "length": 0,
+    "seed": "v1 gcm empty"
+   },
+   "file": "v1/gcm-empty.gfglock",
+   "name": "656d7074792e62696e",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "algorithm": "gcm",
+   "data": {
+    "length": 70000,
+    "seed": "v1 gcm unicode"
+   },
+   "file": "v1/gcm-unicode.gfglock",
+   "name": "c3bc62657220c3a974c3a92e706466",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "8a668aa60e567bd6be3e28d158825b52fd9aa7d6706e69b0e66e952f08c5a012"
+  },
+  {
+   "algorithm": "chacha",
+   "data": {
+    "length": 5000,
+    "seed": "v1 chacha plain"
+   },
+   "file": "v1/chacha-plain.gfgcha",
+   "name": "6e6f7465732e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "9c069e5bc27dd0dbdacaab8bbde3c912f278595c5961d56dfa297f31124f60ba"
+  },
+  {
+   "algorithm": "chacha",
+   "data": {
+    "length": 0,
+    "seed": "v1 chacha empty"
+   },
+   "file": "v1/chacha-empty.gfgcha",
+   "name": "656d7074792e62696e",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "algorithm": "chacha",
+   "data": {
+    "length": 70000,
+    "seed": "v1 chacha unicode"
+   },
+   "file": "v1/chacha-unicode.gfgcha",
+   "name": "c3bc62657220c3a974c3a92e706466",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "c35cdae4bb77a925869a65d17c77a22eed64d71fef7b7508b5593a6437d0ce1e"
+  },
+  {
+   "algorithm": "cfb",
+   "data": {
+    "length": 5000,
+    "seed": "v1 cfb plain"
+   },
+   "file": "v1/cfb-plain.gfglck",
+   "name": "6e6f7465732e747874",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "8d99d9d66c676e491ad7958d050921a352b5f581d033b8b9855b7cfc9dc8de8c"
+  },
+  {
+   "algorithm": "cfb",
+   "data": {
+    "length": 0,
+    "seed": "v1 cfb empty"
+   },
+   "file": "v1/cfb-empty.gfglck",
+   "name": "656d7074792e62696e",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "algorithm": "cfb",
+   "data": {
+    "length": 70000,
+    "seed": "v1 cfb unicode"
+   },
+   "file": "v1/cfb-unicode.gfglck",
+   "name": "c3bc62657220c3a974c3a92e706466",
+   "password": "T3st!P@ss#2025_gfg",
+   "sha256": "42e1ccd52bb47fcc1fd35d8f6aa3beb141a129668940e529bb20789e1735e042"
+  }
+ ],
+ "tampered": [
+  {
+   "algorithm": "gcm",
+   "error": "wrong password, or the file is damaged",
+   "file": "v1/tamper/wrong-password-gcm.gfglock",
+   "password": "wrong"
+  },
+  {
+   "algorithm": "gcm",
+   "error": "wrong password, or the file is damaged",
+   "file": "v1/tamper/flip-gcm.gfglock",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "algorithm": "gcm",
+   "error": "the file is too small to be a valid encrypted file",
+   "file": "v1/tamper/too-small.gfglock",
+   "password": "T3st!P@ss#2025_gfg"
+  },
+  {
+   "algorithm": "gcm",
+   "error": "wrong password or the file is corrupted",
+   "file": "v1/tamper/no-name.gfglock",
+   "password": "T3st!P@ss#2025_gfg"
+  }
+ ]
+}

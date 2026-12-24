@@ -21,13 +21,10 @@ FocusScope {
     property string emptyTitle: ""
     property string emptyText: ""
     property string emptyIcon: "lock"
-    property string addFilesTip: "Choose files (Ctrl+O)"
-    property string addFolderTip: "Add every file in a folder and its subfolders (Ctrl+Shift+O)"
+    property string addFolderTip: ""
     // True when a finished row's result is a file to open (Decrypt); on the Encrypt tab, Enter and
     // double-click show the encrypted file in its folder instead.
     property bool opensFiles: true
-    // What the empty list explains, one step per line, for this tab.
-    property var firstRunSteps: []
 
     signal addFilesRequested()
     signal addFolderRequested()
@@ -83,8 +80,20 @@ FocusScope {
         if (item) item.Accessible.announce(item.name + ", " + item.statusText + (item.message ? ", " + item.message : ""))
     }
 
-    // After rows are removed the anchor may point at another file, so a Shift+click range starts
-    // afresh. Rows added at the end (a folder scan) keep it.
+    // The row `index` moves to when rows start..end move before row `destination` (numbered as
+    // before the move, as the model's rowsMoved signal gives them).
+    function _movedRow(index, start, end, destination) {
+        var span = end - start + 1
+        if (index >= start && index <= end)
+            return destination > end ? index + destination - end - 1 : index - start + destination
+        if (destination > end && index > end && index < destination) return index - span
+        if (destination < start && index >= destination && index < start) return index + span
+        return index
+    }
+
+    // The Shift+click anchor stays on its file as files are added before it or move (a file the run
+    // works on, finishes, or fails goes to its group). After rows are removed it may point at another
+    // file, so a range starts afresh.
     property int _lastCount: 0
     Component.onCompleted: root._lastCount = root.fileModel.count
     Connections {
@@ -94,7 +103,13 @@ FocusScope {
             else if (root._lastCount === 0 && count > 0) root.filled(listView.activeFocus || stopScanButton.activeFocus)
             root._lastCount = count
         }
-        // Showing failed files only, or moving them first, puts other files at the anchor's row.
+        function onRowsInserted(parent, first, last) {
+            if (root._anchor >= first) root._anchor += last - first + 1
+        }
+        function onRowsMoved(parent, start, end, destination, row) {
+            if (root._anchor >= 0) root._anchor = root._movedRow(root._anchor, start, end, row)
+        }
+        // Showing failed files only, or a list sorted afresh, puts other files at the anchor's row.
         function onFailedOnlyChanged() { root._anchor = -1 }
         function onModelReset() { root._anchor = -1 }
     }
@@ -148,7 +163,7 @@ FocusScope {
                 kind: "primary"
                 text: "Add files"
                 iconName: "add"
-                toolTipText: root.addFilesTip
+                toolTipText: "Ctrl+O"
                 onClicked: root.addFilesRequested()
             }
             AppButton {
@@ -156,30 +171,6 @@ FocusScope {
                 iconName: "folder"
                 toolTipText: root.addFolderTip
                 onClicked: root.addFolderRequested()
-            }
-        }
-
-        // How a first run works, so nobody has to guess what comes after adding files.
-        Column {
-            id: firstRunSteps
-            Layout.fillWidth: true
-            Layout.topMargin: Theme.spaceSm
-            // Only when there is room; the buttons above matter more in a small window.
-            visible: root.height >= 400
-            spacing: Theme.spaceXs
-            Repeater {
-                model: root.firstRunSteps
-                delegate: Text {
-                    textFormat: Text.PlainText
-                    required property int index
-                    required property string modelData
-                    width: firstRunSteps.width
-                    text: (index + 1) + ".  " + modelData
-                    wrapMode: Text.WordWrap
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.textMuted
-                }
             }
         }
     }
@@ -191,7 +182,8 @@ FocusScope {
         // Scan progress for large folders
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            // Room around its compact button, so the button never touches the banner's edge.
+            Layout.preferredHeight: Theme.controlCompact + 2 * Theme.spaceSm
             visible: root.scanning
             color: Theme.accentSoft
 
@@ -201,19 +193,16 @@ FocusScope {
                 anchors.rightMargin: Theme.spaceSm
                 spacing: Theme.spaceSm
 
-                BusyIndicator {
+                Spinner {
                     Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredWidth: 18
-                    Layout.preferredHeight: 18
-                    padding: 0  // the style's default padding shrinks the spinner to a sliver at this size
                     running: root.scanning
-                    Accessible.ignored: true
+                    size: 18
                 }
                 Text {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: "Scanning folder... " + root.scanFound.toLocaleString(Qt.locale(), "f", 0) + " files found"
-                    font.family: Theme.fontFamily
+                    font.family: Theme.fontFamilySmall
                     font.pixelSize: Theme.fontCaption
                     color: Theme.text
                     elide: Text.ElideRight
@@ -225,7 +214,6 @@ FocusScope {
                     kind: "ghost"
                     compact: true
                     text: "Stop"
-                    toolTipText: "Stop scanning; files found so far stay in the list"
                     onClicked: root.stopScanRequested()
                 }
             }
@@ -234,7 +222,8 @@ FocusScope {
         // "Show failed only" is on: say so, with the way back.
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
+            // Room around its compact button, so the button never touches the banner's edge.
+            Layout.preferredHeight: Theme.controlCompact + 2 * Theme.spaceSm
             visible: root.fileModel.failedOnly
             color: Theme.dangerSoft
 
@@ -249,7 +238,7 @@ FocusScope {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: "Showing the " + root.fileModel.failedCount + " failed of " + root.fileModel.count + " files"
-                    font.family: Theme.fontFamily
+                    font.family: Theme.fontFamilySmall
                     font.pixelSize: Theme.fontCaption
                     color: Theme.text
                     elide: Text.ElideRight
@@ -260,7 +249,6 @@ FocusScope {
                     kind: "ghost"
                     compact: true
                     text: "Show all"
-                    toolTipText: "Show every file in the list again"
                     onClicked: root.fileModel.setFailedOnly(false)
                 }
             }
@@ -278,18 +266,28 @@ FocusScope {
             topMargin: Theme.spaceXs
             bottomMargin: Theme.spaceXs
             leftMargin: Theme.spaceXs
-            rightMargin: Theme.spaceXs
+            // Once the list scrolls, its rows stop short of the scroll bar, so the bar never covers
+            // a row's Remove button.
+            rightMargin: Math.max(Theme.spaceXs, listScroll.lane)
             reuseItems: true
             cacheBuffer: 600
             keyNavigationEnabled: false
             activeFocusOnTab: true
             highlightFollowsCurrentItem: false
             boundsBehavior: Flickable.StopAtBounds
+            // A file the run picks up, finishes, or fails glides to its group, and the rows it passes
+            // make way (at once while motion is off).
+            move: Transition {
+                NumberAnimation { property: "y"; duration: Theme.motionMedium; easing.type: Theme.easeOut }
+            }
+            moveDisplaced: Transition {
+                NumberAnimation { property: "y"; duration: Theme.motionMedium; easing.type: Theme.easeOut }
+            }
 
             Accessible.role: Accessible.List
             Accessible.name: "File list, " + root.fileModel.count + (root.fileModel.count === 1 ? " file" : " files")
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: AppScrollBar { id: listScroll }
 
             delegate: FileItem {
                 width: ListView.view.width - listView.leftMargin - listView.rightMargin

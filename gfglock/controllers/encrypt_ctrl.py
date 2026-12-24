@@ -87,7 +87,9 @@ def _select_in_explorer(path: str) -> None:
 class EncryptController(QObject):
     """Owns one tab's file list and runs encryption (or decryption, or a check) over it."""
 
-    busyChanged = Signal(bool)
+    # A run started or ended; listeners read `busy`. It carries no value, like the other apps' busy
+    # sources, so the shared UpdateController listens to every app the same way.
+    busyChanged = Signal()
     scanChanged = Signal()                 # folder scan started/progressed/ended
     runChanged = Signal()                  # progress, file counts, or current file changed
     summaryChanged = Signal()
@@ -165,7 +167,7 @@ class EncryptController(QObject):
 
     @Property(str, notify=runChanged)
     def timeLeft(self) -> str:
-        """'about 3 min left' during a long run, "" while it is too early to tell."""
+        """'About 3 min left' during a long run, "" while it is too early to tell."""
         return format_time_left(self._eta) if self._busy and not self._cancel_requested else ""
 
     @Property(int, notify=runChanged)
@@ -559,8 +561,6 @@ class EncryptController(QObject):
         self._set_summary(summary, error=bool(result.failed or result.halt or result.error), emit=False)
         write_log(f"[{result.mode.upper()}] {self._summary}", "critical" if result.failed else "general")
         write_session_separator()
-        if result.failed and result.total >= 10:
-            self._file_model.move_failed_first()  # in a big list, the files that need attention come first
         self._file_model.flush_counts()
         self._set_busy(False)
         self.summaryChanged.emit()
@@ -617,7 +617,7 @@ class EncryptController(QObject):
     def _set_busy(self, busy: bool) -> None:
         if busy != self._busy:
             self._busy = busy
-            self.busyChanged.emit(busy)
+            self.busyChanged.emit()
 
     @staticmethod
     def _url_to_path(url: str) -> str:

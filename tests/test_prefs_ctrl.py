@@ -83,7 +83,7 @@ def _results(controller) -> list:
 class _Run(QObject):
     """An EncryptController stand-in: only its busy state matters to the speed test."""
 
-    busyChanged = Signal(bool)
+    busyChanged = Signal()  # like EncryptController's: no value
 
     def __init__(self, busy: bool = False) -> None:
         super().__init__()
@@ -91,7 +91,11 @@ class _Run(QObject):
 
     def start(self) -> None:
         self.busy = True
-        self.busyChanged.emit(True)
+        self.busyChanged.emit()
+
+    def finish(self) -> None:
+        self.busy = False
+        self.busyChanged.emit()
 
 
 class TestProperties:
@@ -119,6 +123,7 @@ class TestProperties:
         controller = PrefsController()
         assert controller.autoCheckUpdates is False
         assert controller.autoInstallUpdates is True  # missing, so the default
+        assert controller.allowMeteredUpdates is False
 
     def test_missing_key_falls_back_to_default(self, monkeypatch):
         monkeypatch.setattr(prefs_ctrl, "load_settings", lambda: {"theme": "light"})
@@ -375,6 +380,16 @@ class TestSpeedTest:
         assert started[0]._stop.cancelled
         controller._on_read_size_finished(None, "")
         assert calls == [(-1, -1, -1, -1, "The speed test stopped because a run started. Try again when it finishes.")]
+
+    def test_a_run_ending_leaves_the_test_alone(self, controller, started):
+        """busyChanged carries no value, so the test reads whether a run is busy now."""
+        run = _Run()
+        controller.set_run_controllers([run])
+        run.start()
+        run.finish()
+        controller.startReadSizeTest("aes256_gcm")
+        run.busyChanged.emit()  # a change that leaves every run idle
+        assert controller.readSizeTestRunning and not started[0]._stop.cancelled
 
     def test_shutdown_stops_the_test(self, controller, started):
         controller.startReadSizeTest("aes256_gcm")

@@ -1,6 +1,7 @@
 # test_app_ctrl.py - unit tests for gfglock.controllers.app_ctrl
 
 import contextlib
+import ctypes
 from unittest.mock import MagicMock
 
 import pytest
@@ -94,6 +95,38 @@ class TestDetectTheme:
         controller.themeChanged.connect(spy)
         controller.detectTheme()
         spy.assert_not_called()
+
+
+class TestAnimations:
+    """Theme.motion follows Windows' Animation effects, read again when a window regains focus."""
+
+    def test_controls_stop_moving_when_windows_animations_are_off(self, monkeypatch, stub_settings):
+        monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: "light")
+        monkeypatch.setattr(app_ctrl, "_system_animations", lambda: True)
+        controller = AppController()
+        assert controller.animations
+        changes = []
+        controller.animationsChanged.connect(lambda: changes.append(controller.animations))
+        monkeypatch.setattr(app_ctrl, "_system_animations", lambda: False)
+        controller.detectTheme()
+        controller.detectTheme()
+        assert changes == [False] and not controller.animations
+
+    def test_the_setting_is_read_from_windows(self, monkeypatch):
+        calls = []
+
+        def system_parameters(action, _param, value, _flags):
+            calls.append(action)
+            ctypes.cast(value, ctypes.POINTER(ctypes.c_int)).contents.value = 0
+            return 1
+
+        monkeypatch.setattr(app_ctrl, "_SystemParametersInfoW", system_parameters)
+        assert app_ctrl._system_animations() is False
+        assert calls == [0x1042]  # SPI_GETCLIENTAREAANIMATION
+
+    def test_a_failed_read_keeps_animations_on(self, monkeypatch):
+        monkeypatch.setattr(app_ctrl, "_SystemParametersInfoW", lambda *args: 0)
+        assert app_ctrl._system_animations() is True
 
 
 class TestSavedTheme:

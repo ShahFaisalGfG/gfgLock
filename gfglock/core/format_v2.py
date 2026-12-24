@@ -216,6 +216,13 @@ class _MemoryBudget:
 _KDF_BUDGET = _MemoryBudget(_KDF_MEMORY_BUDGET_KIB)
 
 
+def argon2id(secret: bytes, kdf: KdfParams, salt: bytes) -> bytes:
+    """Argon2id of the secret with these costs, run within the shared memory budget."""
+    with _KDF_BUDGET.hold(kdf.memory_kib):
+        return Argon2id(salt=salt, length=KEY_SIZE, iterations=kdf.iterations, lanes=kdf.lanes,
+                        memory_cost=kdf.memory_kib).derive(secret)
+
+
 class KeyRing:
     """One run's password and the keys derived from it, safe to share between worker threads.
 
@@ -257,9 +264,7 @@ class KeyRing:
             with self._lock:
                 if slot in self._masters:
                     return self._masters[slot]
-            with _KDF_BUDGET.hold(kdf.memory_kib):
-                master = Argon2id(salt=salt, length=KEY_SIZE, iterations=kdf.iterations, lanes=kdf.lanes,
-                                  memory_cost=kdf.memory_kib).derive(self._secret)
+            master = argon2id(self._secret, kdf, salt)
             with self._lock:
                 self._masters[slot] = master
                 self._pending.pop(slot, None)

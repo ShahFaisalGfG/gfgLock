@@ -1,0 +1,150 @@
+{
+ "recovery_format": [
+  {
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGF"
+  },
+  {
+   "key": "25a4847e87b162d57271286ea07a8b27ed94ac8eacf6899e80b7ea5bddae8e05",
+   "text": "4PJ8-8ZM7-P5HD-AWKH-51QA-0YMB-4ZPS-9B4E-NKV8-K7M0-PZN5-QQDE-HR2G-F2MN"
+  },
+  {
+   "key": "8a7e327e860d42fc58936e6201922850b6ad03a2c9d1a6e8471bcc70a4504fac",
+   "text": "H9Z3-4ZM6-1N1F-RP4K-DSH0-34H8-A2VA-T0X2-S78T-DT27-3F67-192G-9YP0-RPW8"
+  },
+  {
+   "key": "0906d183d5abbb1c90886178e5066c29fe94d278a93057422b1d8b40ca3aa273",
+   "text": "143D-30YN-NEXH-S448-C5WE-A1KC-57Z9-9MKR-N4R5-EGHB-3P5M-1JHT-M9SG-Y3DP"
+  },
+  {
+   "key": "0000000000000000000000000000000000000000000000000000000000000000",
+   "text": "0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-0000-YGZ5"
+  },
+  {
+   "key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "text": "ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZG-G1G6"
+  }
+ ],
+ "recovery_parse": [
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGF"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1k2a-a3pj-29t1-s2sh-t2d2-amwd-y8h0-m04c-65bb-v54k-38z1-1axt-w410-wygf"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1K2A A3PJ 29T1 S2SH T2D2 AMWD Y8H0 M04C 65BB V54K 38Z1 1AXT W410 WYGF"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1K2AA3PJ29T1S2SHT2D2AMWDY8H0M04C65BBV54K38Z11AXTW410WYGF"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "  1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGF\n"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "lK2A-A3PJ-29Tl-S2SH-T2D2-AMWD-Y8Ho-Mo4C-65BB-V54K-38Zl-lAXT-W4lo-WYGF"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "IK2A-A3PJ-29TI-S2SH-T2D2-AMWD-Y8HO-MO4C-65BB-V54K-38ZI-IAXT-W4IO-WYGF"
+  },
+  {
+   "error": "That isn't a recovery key: it has 14 groups of four letters and numbers",
+   "key": null,
+   "text": "1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYG"
+  },
+  {
+   "error": "That isn't a recovery key: it has 14 groups of four letters and numbers",
+   "key": null,
+   "text": "1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGFA"
+  },
+  {
+   "error": "That recovery key has a mistyped group; check each one",
+   "key": null,
+   "text": "1K2A-B3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGF"
+  },
+  {
+   "error": "That recovery key has a mistyped group; check each one",
+   "key": null,
+   "text": "1K2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WY0F"
+  },
+  {
+   "error": "That isn't a recovery key: it has 14 groups of four letters and numbers",
+   "key": null,
+   "text": "UK2A-A3PJ-29T1-S2SH-T2D2-AMWD-Y8H0-M04C-65BB-V54K-38Z1-1AXT-W410-WYGF"
+  },
+  {
+   "error": "That isn't a recovery key: it has 14 groups of four letters and numbers",
+   "key": null,
+   "text": "not a key"
+  },
+  {
+   "error": "",
+   "key": "0cc4a50ed212741c8b31d09a25538df2220a008c3156bd94931a3e10abbae102",
+   "text": "1K2A\u00a0A3PJ\u00a029T1\u00a0S2SH\u00a0T2D2\u00a0AMWD\u00a0Y8H0\u00a0M04C\u00a065BB\u00a0V54K\u00a038Z1\u00a01AXT\u00a0W410\u00a0WYGF"
+  }
+ ],
+ "sealed": [
+  {
+   "aad": "",
+   "key": "916602d33de86068e7854862ed83b9636d2816dda18a5225ec8049051b3f0216",
+   "plaintext": "",
+   "sealed": "5c9475ad24b23531452820865913f8a05721f8cf4187db40f11b5f1c"
+  },
+  {
+   "aad": "6766674c6f636b207661756c742070617373776f726420736c6f7402020202020202020202020202020202",
+   "key": "916602d33de86068e7854862ed83b9636d2816dda18a5225ec8049051b3f0216",
+   "plaintext": "6d6173746572206b65792062797465736d6173746572206b6579206279746573",
+   "sealed": "b1325fcd42c7249dd2326d87b09e1bf496d63bd137f18a5b00ff03a78ce98df569ca04a4a22cec81655bcfe50d1290f6551f82b83fb3d44af5d3232a"
+  }
+ ],
+ "subkeys": [
+  {
+   "key": "4c43a48f65db9b1f5e7b8cbc1988f4b2eca99d13ccca35124fd1471119983109",
+   "label": "6766674c6f636b207661756c7420696e646578206b6579",
+   "master": "4b5d18115e223155aefce3aa5450e7cb14b2c4cf11408af9a4493c87e7eddde4",
+   "salt": null
+  },
+  {
+   "key": "cf7a6a09b383c688035047fa497c33bd4225d507f4b1ce90daa9573b5d0738c8",
+   "label": "6766674c6f636b207661756c74206e616d65206b6579",
+   "master": "4b5d18115e223155aefce3aa5450e7cb14b2c4cf11408af9a4493c87e7eddde4",
+   "salt": null
+  },
+  {
+   "key": "15f4150c2164de183a16d53f81644c4d078e0de7931120370ea8d4b5d8e6fa06",
+   "label": "6766674c6f636b207661756c7420686561646572206d6163",
+   "master": "4b5d18115e223155aefce3aa5450e7cb14b2c4cf11408af9a4493c87e7eddde4",
+   "salt": null
+  },
+  {
+   "key": "33923c42c6d4ed5cc939dc68410e8ac6cc6138477b1a66ce7e6bdfecb43a5017",
+   "label": "6766674c6f636b207661756c74207265636f7665727920736c6f74",
+   "master": "4b5d18115e223155aefce3aa5450e7cb14b2c4cf11408af9a4493c87e7eddde4",
+   "salt": "01010101010101010101010101010101"
+  }
+ ],
+ "x25519": [
+  {
+   "ephemeral_public": "2af9e6f17b74a74e3c31337ad03796aa21c0847df1cad28e980b06f4014a680b",
+   "fingerprint": "08da335743ef0ebfba9ba6780a4bde38",
+   "label": "6766674c6f636b207661756c7420696e626f782066696c65206b6579",
+   "private": "19daf73a11f40a7ce70f6fcc89f037edfaf9cc3edceaec352380c8f4e9f84349",
+   "public": "f99152327db613973bd1d2e751c83d9905c844d8fa6211134aa2a1b1355d8018",
+   "shared_key": "46b25ec18d801585bfc4bc4c41e9ece569745708c3fa275cf9add28679225051"
+  }
+ ]
+}

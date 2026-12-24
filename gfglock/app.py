@@ -9,20 +9,24 @@ from ctypes import wintypes
 from typing import Optional
 
 from PySide6.QtCore import QSize, QThreadPool
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gfglock.ui.boot_thread import BootThread
 from gfglock.ui.splash_screen import SplashScreen
+from gfglock.ui.window_chrome import WindowChrome, mica_available
 from gfglock.utils.helpers import resource_path
 from gfglock.utils.install_choices import apply_install_choices
 from gfglock.utils.logging import write_log
 from gfglock.utils.self_test import run_self_test
-from gfglock.utils.single_instance import LaunchRequest, SingleInstance, hold_app_mutexes
+from gfglock.utils.single_instance import BACKGROUND_MODE, LaunchRequest, SingleInstance, hold_app_mutexes
 
 _MODES = ("encrypt", "decrypt")
+VAULT_MODE = "vault"
+CLI_ARGUMENT = "cli"
 _SHUTDOWN_WAIT_MS = 2000
 _SELF_TEST_FLAG = "--self-test"
 _UNREADABLE_LIST = "The file list from Explorer couldn't be read."
@@ -48,6 +52,9 @@ class _Startup:
         self._controllers: list = []
         self._prefs_ctrl = None
         self._update_ctrl = None
+        self._vaults_ctrl = None
+        self._run_status = None
+        self._window_chrome: Optional[WindowChrome] = None
 
         self._splash = SplashScreen(resource_path(SPLASH_LOGO))
         self._splash.show()
@@ -66,6 +73,8 @@ class _Startup:
             from gfglock.controllers.encrypt_ctrl import EncryptController
             from gfglock.controllers.prefs_ctrl import PrefsController
             from gfglock.controllers.update_ctrl import UpdateController
+            from gfglock.controllers.vaults_ctrl import VaultsController
+            from gfglock.services.run_status import RunStatus
 
             icon = QIcon()
             for size, relative in WINDOW_ICONS.items():
@@ -83,7 +92,14 @@ class _Startup:
             update_ctrl = UpdateController(_update_config())
             update_ctrl.set_busy_sources([enc_ctrl, dec_ctrl])
             prefs_ctrl.settingsChanged.connect(update_ctrl.preferencesChanged)
+            vaults_ctrl = VaultsController()
+            prefs_ctrl.settingsChanged.connect(vaults_ctrl.changed)
 
+            # Windows' own frame and Mica for every AppWindow; Mica shows through a window whose
+            # surface has an alpha channel, which Qt Quick sets up only when asked before any window.
+            chrome = WindowChrome()
+            if mica_available():
+                QQuickWindow.setDefaultAlphaBuffer(True)
             engine = QQmlApplicationEngine()
             ctx = engine.rootContext()
             ctx.setContextProperty("appController", app_ctrl)
@@ -91,6 +107,8 @@ class _Startup:
             ctx.setContextProperty("decryptController", dec_ctrl)
             ctx.setContextProperty("prefsController", prefs_ctrl)
             ctx.setContextProperty("updateController", update_ctrl)
+            ctx.setContextProperty("vaultsController", vaults_ctrl)
+            ctx.setContextProperty("windowChrome", chrome)
 
             qml_dir = resource_path("gfglock/qml")
             engine.addImportPath(qml_dir)
@@ -105,14 +123,27 @@ class _Startup:
             self._engine = engine
             self._app_ctrl = app_ctrl
             self._controllers = [enc_ctrl, dec_ctrl]
+            self._run_status = RunStatus(self._controllers)
             self._prefs_ctrl = prefs_ctrl
             self._update_ctrl = update_ctrl
+            self._vaults_ctrl = vaults_ctrl
+            # Kept until the process ends: it filters the windows' messages for as long as they exist.
+            self._window_chrome = chrome
             # Later launches (another Explorer right-click) hand their files to this window; the
             # ones that arrived while it loaded are delivered by attach(), after this launch's own.
             self._instance.filesReceived.connect(app_ctrl.openFiles)
             self._instance.activationRequested.connect(app_ctrl.activateRequested)
             self._instance.noticeReceived.connect(app_ctrl.notice)
+            self._instance.vaultRequested.connect(vaults_ctrl.handle_request)
+            root = engine.rootObjects()[0]
+            window = root if isinstance(root, QWindow) else None
+            if window is not None:
+                self._run_status.attach(int(window.winId()))
             launch = self._launch
+            if launch.mode == BACKGROUND_MODE:
+                # Started by `gfglock vault unlock` to hold a vault open: in the taskbar, not in front.
+                if window is not None:
+                    window.showMinimized()
             if launch.mode and launch.paths:
                 app_ctrl.openFiles(launch.mode, list(launch.paths))
             app_ctrl.show_notices(launch.notice)
@@ -133,6 +164,10 @@ class _Startup:
         """Stop background work, then release the QML scene before the controllers it referenced."""
         for controller in self._controllers:
             controller.shutdown()
+        if self._run_status is not None:
+            self._run_status.close()
+        if self._vaults_ctrl is not None:
+            self._vaults_ctrl.shutdown()  # locks every open vault: its drive goes, copies are wiped
         if self._prefs_ctrl is not None:
             self._prefs_ctrl.shutdown()
         if self._update_ctrl is not None:
@@ -147,6 +182,7 @@ class _Startup:
         self._app_ctrl = None
         self._controllers = []
         self._prefs_ctrl = None
+        self._vaults_ctrl = None
 
     def install_update(self) -> None:
         """Hand a downloaded update to its installer; the last step before the process exits."""
@@ -180,6 +216,9 @@ def _update_config():
         return (bool(advanced.get("auto_check_updates", UpdateDefaults.AUTO_CHECK)),
                 bool(advanced.get("auto_install_updates", UpdateDefaults.AUTO_INSTALL)))
 
+    def allow_metered() -> bool:
+        return bool(load_settings().get("advanced", {}).get("allow_metered_updates", UpdateDefaults.ALLOW_METERED))
+
     source = UpdateSource(
         app=AppInfo.APP_NAME,
         version=AppInfo.APP_VERSION,
@@ -194,6 +233,7 @@ def _update_config():
         read_prefs=read_prefs,
         log=lambda message, error: write_log(message, "critical" if error else "general"),
         release_locks=release_app_mutexes,
+        allow_metered=allow_metered,
     )
 
 
@@ -202,9 +242,17 @@ def main() -> None:
     if getattr(sys, "frozen", False):
         _restore_argv()
 
-    # Every QML control uses the Material style (as in CC-Gen-Ultimate), and the bundle carries only
-    # that style, so the self-test loads the screens with it too. Fusion styles the splash screen.
-    QQuickStyle.setStyle("Material")
+    # `cli ...` runs the gfglock command line in this exe: the portable exe has no bin\gfglock.exe,
+    # and Media Downloader drives a portable gfgLock this way (its output goes to the pipes it was given).
+    if sys.argv[1:2] == [CLI_ARGUMENT]:
+        from gfglock import cli
+
+        sys.exit(cli.main(sys.argv[2:], in_app_exe=True))
+
+    # Every QML control uses the Material style (as in CC-Gen-Ultimate) with the app's own tooltip
+    # (gfglock/qml/GfglockStyle), found through the engine's import path. The bundle carries only that
+    # style, so the self-test loads the screens with it too. Fusion styles the splash screen.
+    QQuickStyle.setStyle("GfglockStyle")
 
     # `--self-test [REPORT_PATH]` verifies the build and exits 0 or 1 (used by the release workflow).
     if _SELF_TEST_FLAG in sys.argv:
@@ -249,6 +297,12 @@ def parse_launch(args: list[str]) -> LaunchRequest:
     """
     if not args:
         return LaunchRequest()
+    if args[0].lower() == BACKGROUND_MODE:
+        return LaunchRequest(BACKGROUND_MODE, (), "")
+    if args[0].lower() == VAULT_MODE:
+        # "vault <vault id>": open the Vaults tab with that vault's unlock dialog (gfglock vault unlock);
+        # "vault new" or "vault new-takes-locked-files": its Create a vault dialog (cli_vaults.NEW_VAULT).
+        return LaunchRequest(VAULT_MODE, tuple(args[1:2]), "")
     has_mode = args[0].lower() in _MODES
     # Without a mode (files dropped on the exe, Open with) the mode is encrypt; the window still
     # sends encrypted files to the Decrypt tab.

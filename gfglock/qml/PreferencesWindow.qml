@@ -30,6 +30,7 @@ AppWindow {
     readonly property var sections: [
         { name: "General", icon: "settings" },
         { name: "Speed", icon: "speed" },
+        { name: "Vaults", icon: "shield" },
         { name: "Logs", icon: "notify" },
         { name: "Updates", icon: "sync" },
         { name: "Advanced", icon: "more" }
@@ -105,19 +106,6 @@ AppWindow {
         prefsController.startReadSizeTest(prefsController.encMode)
     }
 
-    function _updatesText() {
-        var privacy = " The request carries only gfgLock's name and version; your files, passwords, and settings never leave this PC."
-        if (!updateController.canSelfUpdate)
-            return "This copy runs from an unpacked folder, so it can't replace itself. "
-                + (prefsController.autoCheckUpdates ? "gfgLock still tells you when a new version is out, with a link to download it."
-                                                    : "Press Check now to see whether a new version is out.") + privacy
-        if (!prefsController.autoCheckUpdates)
-            return "gfgLock checks for a new version only when you press Check now." + privacy
-                + " An update installs only after its publisher signature and checksums match."
-        return "gfgLock asks GitHub at most once a day whether a newer version is out." + privacy
-            + " An update installs only after its publisher signature and checksums match."
-    }
-
     AppDialog {
         id: resetDialog
         title: "Reset all preferences?"
@@ -128,7 +116,7 @@ AppWindow {
         Text {
             textFormat: Text.PlainText
             width: parent.width
-            text: "Every preference returns to its default, including each tab's options. Your files are not affected."
+            text: "Your files are not affected."
             wrapMode: Text.WordWrap
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
@@ -157,7 +145,8 @@ AppWindow {
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 210
-                color: Theme.surfaceAlt
+                // Mica shows behind the sections, as behind the main window's navigation pane.
+                color: prefsWin.mica ? "transparent" : Theme.surfaceAlt
 
                 Control {
                     id: navBox
@@ -192,6 +181,7 @@ AppWindow {
                             required property int index
                             width: ListView.view.width
                             height: 38
+                            hoverEnabled: true
                             focusPolicy: Qt.NoFocus
                             highlighted: ListView.isCurrentItem
                             onClicked: {
@@ -204,10 +194,16 @@ AppWindow {
 
                             contentItem: RowLayout {
                                 spacing: Theme.spaceSm
-                                Icon {
+                                // In the title's color, filled for the chosen section, and answering
+                                // the pointer like a button's icon.
+                                MotionIcon {
                                     name: navItem.modelData.icon
-                                    size: Theme.iconMd
-                                    color: navItem.highlighted ? Theme.accent : Theme.textMuted
+                                    size: Theme.iconLg
+                                    color: Theme.text
+                                    selectable: true
+                                    selected: navItem.highlighted
+                                    hovered: navItem.hovered
+                                    down: navItem.down
                                 }
                                 Text {
                                     textFormat: Text.PlainText
@@ -220,11 +216,24 @@ AppWindow {
                                     elide: Text.ElideRight
                                 }
                             }
+                            // As the main window's navigation pane: the section in view and the one
+                            // under the pointer fill lightly, the section in view has the accent
+                            // mark, and the keyboard's ring shows on it.
                             background: Rectangle {
                                 radius: Theme.radius
-                                color: navItem.highlighted ? Theme.accentSoft : (navItem.hovered ? Theme.surfaceHover : "transparent")
-                                border.width: navBox.visualFocus && navItem.highlighted ? 2 : 0
-                                border.color: Theme.focusRing
+                                color: navItem.highlighted || navItem.hovered ? Theme.hoverLayer : "transparent"
+                                border.width: Theme.focusRingWidth
+                                border.color: navBox.visualFocus && navItem.highlighted ? Theme.focusRing : "transparent"
+                                Behavior on color { ColorAnimation { duration: Theme.motionFast; easing.type: Theme.easeOut } }
+                                Rectangle {
+                                    visible: navItem.highlighted
+                                    x: 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 3
+                                    height: 16
+                                    radius: 1.5
+                                    color: Theme.accentFill
+                                }
                             }
                         }
                     }
@@ -243,8 +252,9 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Appearance"
-                        FormRow {
+                        SettingRow {
                             label: "App theme"
+                            fillControl: true
                             StyledComboBox {
                                 Layout.fillWidth: true
                                 accessibleName: "App theme"
@@ -260,10 +270,9 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Notifications"
-                        FormRow {
+                        SettingRow {
                             label: "Notify when finished"
-                            hint: "Show a Windows notification when a run ends while you're in another window, or after a run of more than 10 seconds."
-                            Item { Layout.fillWidth: true }
+                            hint: "In the background, or after 10 seconds."
                             SettingSwitch {
                                 key: "advanced.operation_notifications"
                                 saved: prefsController.operationNotifications
@@ -278,10 +287,10 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Files at a time"
-                        description: "Each file is read, encrypted, and saved at the same time, so a big file goes about as fast as the disk allows. Working on several files at once speeds up batches of smaller files."
-                        FormRow {
+                        SettingRow {
                             label: "When encrypting"
                             enabled: !prefsController.readSizeTestRunning
+                            fillControl: true
                             StyledComboBox {
                                 id: encThreadsCombo
                                 Layout.fillWidth: true
@@ -291,9 +300,10 @@ AppWindow {
                                 onActivated: prefsWin.save("encryption.cpu_threads", currentValue)
                             }
                         }
-                        FormRow {
+                        SettingRow {
                             label: "When decrypting"
                             enabled: !prefsController.readSizeTestRunning
+                            fillControl: true
                             StyledComboBox {
                                 id: decThreadsCombo
                                 Layout.fillWidth: true
@@ -303,15 +313,91 @@ AppWindow {
                                 onActivated: prefsWin.save("decryption.cpu_threads", currentValue)
                             }
                         }
-                        FormRow {
+                        SettingRow {
                             label: "Keep the PC responsive"
-                            hint: "Leaves one processor thread free for Windows during large jobs."
-                            Item { Layout.fillWidth: true }
+                            hint: "Leaves a processor thread free for Windows."
                             SettingSwitch {
                                 key: "advanced.clamp_cpu_threads"
                                 saved: prefsController.clampThreads
                                 accessibleName: "Keep one processor thread free"
-                                toolTipText: "Turn off to use every processor thread"
+                            }
+                        }
+                    }
+                }
+
+                // Vaults
+                PrefsPage {
+                    Card {
+                        Layout.fillWidth: true
+                        title: "Opening"
+                        description: "Applies at a vault's next unlock."
+                        SettingRow {
+                            label: "Vaults open"
+                            fillControl: true
+                            StyledComboBox {
+                                Layout.fillWidth: true
+                                accessibleName: "Vaults open"
+                                model: vaultsController.modeOptions
+                                value: prefsController.vaultOpenMode
+                                onActivated: prefsWin.save("vaults.open_mode", currentValue)
+                            }
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            text: prefsController.vaultOpenMode === "drive"
+                                ? "Nothing decrypted is written to the disk. Needs WinFsp."
+                                : "Opened files are decrypted into a private folder until the vault locks."
+                            font.family: Theme.fontFamilySmall
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textMuted
+                            wrapMode: Text.WordWrap
+                        }
+                        SettingRow {
+                            label: "Drive letter"
+                            hint: "Or the next free one."
+                            StyledComboBox {
+                                Layout.preferredWidth: 96
+                                accessibleName: "Drive letter"
+                                model: prefsController.driveLetterOptions
+                                value: prefsController.vaultDriveLetter
+                                onActivated: prefsWin.save("vaults.drive_letter", currentValue)
+                            }
+                        }
+                        SettingRow {
+                            label: "WinFsp"
+                            hint: vaultsController.winfspInstalled ? "Installed" : "Needed to open vaults as drives"
+                            AppButton {
+                                visible: !vaultsController.winfspInstalled
+                                text: vaultsController.winfspBusy ? "Installing..." : "Install WinFsp"
+                                iconName: "download"
+                                enabled: !vaultsController.winfspBusy
+                                onClicked: vaultsController.installWinfsp()
+                            }
+                        }
+                    }
+                    Card {
+                        Layout.fillWidth: true
+                        title: "Locking"
+                        SettingRow {
+                            label: "Auto-lock"
+                            hint: "When no program uses the vault."
+                            fillControl: true
+                            StyledComboBox {
+                                Layout.fillWidth: true
+                                accessibleName: "Auto-lock"
+                                model: vaultsController.autoLockOptions
+                                value: prefsController.vaultAutoLock
+                                onActivated: prefsWin.save("vaults.auto_lock_minutes", currentValue)
+                            }
+                        }
+                        SettingRow {
+                            label: "Lock with Windows"
+                            hint: "When Windows locks, sleeps, or signs out."
+                            SettingSwitch {
+                                key: "vaults.lock_on_session"
+                                saved: prefsController.vaultLockOnSession
+                                accessibleName: "Lock vaults when Windows locks, sleeps, or signs out"
                             }
                         }
                     }
@@ -322,24 +408,22 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Logs"
-                        description: "Log files help when reporting a problem. They list file names, never passwords."
-                        FormRow {
+                        description: "They list file names, never passwords."
+                        SettingRow {
                             label: "Keep logs"
-                            Item { Layout.fillWidth: true }
                             SettingSwitch {
                                 key: "advanced.enable_logs"
                                 saved: prefsController.enableLogs
                                 accessibleName: "Keep logs"
-                                toolTipText: "Logs stay on this PC; nothing is sent anywhere"
                             }
                         }
-                        FormRow {
+                        SettingRow {
                             label: "What to log"
                             enabled: prefsController.enableLogs
+                            fillControl: true
                             StyledComboBox {
                                 Layout.fillWidth: true
                                 accessibleName: "What to log"
-                                toolTipText: "Errors only, or every file processed"
                                 model: prefsController.logLevelOptions
                                 value: prefsController.logLevel
                                 onActivated: prefsWin.save("advanced.log_level", currentValue)
@@ -350,14 +434,12 @@ AppWindow {
                             AppButton {
                                 text: "Open logs folder"
                                 iconName: "folderOpen"
-                                toolTipText: "Show the log files in File Explorer"
                                 onClicked: prefsController.openLogsFolder()
                             }
                             AppButton {
                                 kind: "danger"
                                 text: "Clear logs"
                                 iconName: "delete"
-                                toolTipText: "Empty the log files (your files are not affected)"
                                 onClicked: prefsController.clearLogs()
                             }
                         }
@@ -369,39 +451,42 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Updates"
-                        description: prefsWin._updatesText()
-                        FormRow {
+                        description: updateController.canSelfUpdate ? "Only gfgLock's name and version are sent to GitHub."
+                                                                   : "This copy can't update itself. It links to new versions."
+                        SettingRow {
                             label: "Check automatically"
-                            hint: "Once a day while gfgLock is open."
-                            Item { Layout.fillWidth: true }
                             SettingSwitch {
                                 key: "advanced.auto_check_updates"
                                 saved: prefsController.autoCheckUpdates
                                 accessibleName: "Check for updates automatically"
                             }
                         }
-                        FormRow {
+                        SettingRow {
                             visible: updateController.canSelfUpdate
                             label: "Install automatically"
-                            hint: updateController.needsApproval
-                                ? "Downloads in the background and installs when you close gfgLock, after Windows asks for administrator approval. Not on a metered connection."
-                                : "Downloads in the background and installs when you close gfgLock. Not on a metered connection."
-                            Item { Layout.fillWidth: true }
+                            hint: updateController.needsApproval ? "When you close gfgLock, after Windows asks for approval."
+                                                                 : "When you close gfgLock."
                             SettingSwitch {
                                 key: "advanced.auto_install_updates"
                                 saved: prefsController.autoInstallUpdates
                                 accessibleName: "Install updates automatically"
                             }
                         }
+                        SettingRow {
+                            visible: updateController.canSelfUpdate
+                            label: "Update on metered connections"
+                            SettingSwitch {
+                                key: "advanced.allow_metered_updates"
+                                saved: prefsController.allowMeteredUpdates
+                                accessibleName: "Update on metered connections"
+                            }
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spaceMd
-                            AppButton {
-                                text: "Check now"
-                                iconName: "sync"
-                                enabled: updateController.status !== "checking" && updateController.status !== "downloading"
-                                toolTipText: "Ask GitHub whether a newer version is out"
-                                onClicked: updateController.checkNow()
+                            UpdateButton {
+                                id: updateButton
+                                controller: updateController
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -410,8 +495,8 @@ AppWindow {
                                     textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     visible: text !== ""
-                                    text: updateController.message
-                                    font.family: Theme.fontFamily
+                                    text: [updateController.message, updateButton.waitText].filter(line => line.length > 0).join("\n")
+                                    font.family: Theme.fontFamilySmall
                                     font.pixelSize: Theme.fontCaption
                                     color: updateController.status === "error" ? Theme.danger : Theme.text
                                     wrapMode: Text.WordWrap
@@ -423,7 +508,7 @@ AppWindow {
                                     Layout.fillWidth: true
                                     visible: text !== ""
                                     text: prefsWin.lastChecked()
-                                    font.family: Theme.fontFamily
+                                    font.family: Theme.fontFamilySmall
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.textMuted
                                     wrapMode: Text.WordWrap
@@ -438,10 +523,11 @@ AppWindow {
                     Card {
                         Layout.fillWidth: true
                         title: "Read size"
-                        description: "How much of a file is read at once. The fastest size depends on the disk and processor; the default, 4 MB, suits most PCs. Each file being worked on holds about eight times the size in memory."
-                        FormRow {
+                        description: "How much of a file is read at once."
+                        SettingRow {
                             label: "When encrypting"
                             enabled: !prefsController.readSizeTestRunning
+                            fillControl: true
                             StyledComboBox {
                                 id: encReadCombo
                                 Layout.fillWidth: true
@@ -451,9 +537,10 @@ AppWindow {
                                 onActivated: prefsWin.save("encryption.read_size", currentValue)
                             }
                         }
-                        FormRow {
+                        SettingRow {
                             label: "When decrypting"
                             enabled: !prefsController.readSizeTestRunning
+                            fillControl: true
                             StyledComboBox {
                                 id: decReadCombo
                                 Layout.fillWidth: true
@@ -471,14 +558,14 @@ AppWindow {
                         description: prefsController.readSizeTestRunning
                             ? "Testing... " + Math.round(prefsController.readSizeTestProgress * 100) + "%"
                             : prefsWin._runBusy
-                              ? "Available once encrypting or decrypting finishes, so the timings are right."
+                              ? "Available once encrypting or decrypting finishes."
                               : prefsWin._speedTestMessage
-                                || "Encrypts and decrypts test files in the temp folder with each read size and number of files at a time (about a minute), then selects and saves the fastest. The test files are deleted afterwards."
+                                || "Tests every read size and number of files. Takes about a minute."
                         AppButton {
                             text: prefsController.readSizeTestRunning ? "Stop" : "Optimize for this PC"
                             iconName: prefsController.readSizeTestRunning ? "stop" : "speed"
                             enabled: prefsController.readSizeTestRunning || !prefsWin._runBusy
-                            toolTipText: prefsController.readSizeTestRunning ? "Stop the test; the settings stay as they are" : ""
+                            toolTipText: prefsController.readSizeTestRunning ? "The settings stay as they are" : ""
                             onClicked: prefsController.readSizeTestRunning ? prefsController.cancelReadSizeTest()
                                                                            : prefsWin.startSpeedTest()
                         }
@@ -506,7 +593,6 @@ AppWindow {
             AppButton {
                 kind: "ghost"
                 text: "Reset to defaults..."
-                toolTipText: "Asks first, then saves the defaults at once"
                 onClicked: resetDialog.open()
             }
             Text {
@@ -514,7 +600,7 @@ AppWindow {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: prefsWin._statusMessage || "Changes are saved as you make them."
-                font.family: Theme.fontFamily
+                font.family: Theme.fontFamilySmall
                 font.pixelSize: Theme.fontCaption
                 color: prefsWin._statusIsError && prefsWin._statusMessage ? Theme.danger : Theme.textMuted
                 wrapMode: Text.WordWrap
@@ -524,7 +610,6 @@ AppWindow {
             AppButton {
                 kind: "primary"
                 text: "Close"
-                toolTipText: "Close Preferences (Esc)"
                 onClicked: prefsWin.close()
             }
         }
@@ -552,6 +637,13 @@ AppWindow {
         contentWidth: availableWidth
         contentHeight: column.implicitHeight + 2 * Theme.spaceLg
         clip: true
+        // The app's scroll bar, placed where the style puts its own.
+        ScrollBar.vertical: AppScrollBar {
+            parent: page
+            x: page.mirrored ? 0 : page.width - width
+            y: page.topPadding
+            height: page.availableHeight
+        }
 
         ColumnLayout {
             id: column

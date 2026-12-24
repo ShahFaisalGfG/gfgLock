@@ -10,9 +10,11 @@ from PySide6.QtWidgets import (
 from gfglock.config.defaults import AppInfo
 from gfglock.utils.logging import write_log
 
+# Windows 11's dark window grey, border, and corners (components/Theme.qml), whatever the theme: the
+# splash shows before the theme is read.
 _FRAME_STYLE = (
-    "#container { background: #16181d; border-radius: 18px;"
-    " border: 1px solid #2a2d34; }"
+    "#container { background: #202020; border-radius: 8px;"
+    " border: 1px solid #3d3d3d; }"
 )
 _BAR_STYLE = (
     "QProgressBar { background: rgba(255,255,255,0.08); border: none;"

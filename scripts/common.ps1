@@ -106,6 +106,22 @@ function Find-Iscc {
     return $iscc
 }
 
+function New-OfflineReadme {
+    <#
+    .SYNOPSIS
+        Renders README.md and the docs pages it links to as build\docs\*.html, the offline
+        documentation the installers ship.
+    .DESCRIPTION
+        scripts\make_readme_html.py embeds the pages' images and the app's theme colours, so the
+        pages work offline. It fails on a missing image or a link to a heading or file that isn't there.
+    #>
+    Write-Host "   Rendering : build\docs\*.html" -ForegroundColor DarkGray
+    python (Join-Path $PSScriptRoot "make_readme_html.py") `
+        --repo-url "https://github.com/ShahFaisalGfG/gfgLock" `
+        --sibling "LICENSE=LICENSE.txt" | Out-Host
+    if ($LASTEXITCODE -ne 0) { Fail "make_readme_html.py failed (exit $LASTEXITCODE). Check output above." }
+}
+
 function Invoke-Iscc {
     <#
     .SYNOPSIS
@@ -113,6 +129,7 @@ function Invoke-Iscc {
     .DESCRIPTION
         The app metadata is passed as /D definitions, which override the defaults in
         installer\common.iss. The installer lands in build\installer, or in -OutputDir.
+        The offline readme (New-OfflineReadme) is rendered first.
     #>
     param(
         [Parameter(Mandatory)] [ValidateSet("User", "System")] [string]$Kind,
@@ -121,6 +138,7 @@ function Invoke-Iscc {
     )
     $kindName = $Kind.ToLowerInvariant()
     $iss = Join-Path (Split-Path -Parent $PSScriptRoot) "installer\gfglock_${kindName}_installer.iss"
+    New-OfflineReadme
     Write-Host "   Compiling : $iss" -ForegroundColor DarkGray
     & (Find-Iscc) `
         "/DMyAppName=$($Meta.AppName)" `
