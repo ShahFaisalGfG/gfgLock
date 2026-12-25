@@ -8,11 +8,11 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.text.format.Formatter
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +91,7 @@ import com.gfgroyal.kit.EmptyState
 import com.gfgroyal.kit.GfgMotion
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GfgSwitch
+import com.gfgroyal.kit.GfgTextField
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.GlassDialog
 import com.gfgroyal.kit.GlassSheet
@@ -101,6 +103,8 @@ import com.gfgroyal.kit.TintedCard
 import com.gfgroyal.kit.staggeredEntrance
 import io.github.shahfaisalgfg.gfglock.R
 import io.github.shahfaisalgfg.gfglock.Settings
+import io.github.shahfaisalgfg.gfglock.browse.Item
+import io.github.shahfaisalgfg.gfglock.browse.PictureCache
 import io.github.shahfaisalgfg.gfglock.files.Mode
 import io.github.shahfaisalgfg.gfglock.files.Passwords
 import io.github.shahfaisalgfg.gfglock.format.Algorithm
@@ -478,6 +482,7 @@ private fun VaultBrowser(
     var deleting by remember { mutableStateOf<Entry?>(null) }
     val adder = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { model.addFiles(it) }
     val noApp = stringResource(R.string.no_app_opens)
+    val pictures = remember(browsing.id) { model.pictures(browsing.id) }
     BackHandler { if (!model.up()) model.close() }
     LaunchedEffect(browsing.path) { listState.scrollToItem(0) }
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = screenPadding(contentPadding, titled = true),
@@ -511,20 +516,15 @@ private fun VaultBrowser(
                     actionLabel = stringResource(R.string.add_files), onAction = { adder.launch(arrayOf("*/*")) })
             }
         } else {
-            item(key = "entries:${browsing.path}") {
-                TintedCard(Modifier.fillMaxWidth().staggeredEntrance(0)) {
-                    browsing.entries.forEachIndexed { index, entry ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 72.dp), color = GfgTheme.colors.hairline)
-                        EntryRow(entry, onOpen = {
-                            if (entry.isDir) {
-                                model.browse(browsing.id, entry.path)
-                            } else {
-                                val files = browsing.entries.filter { !it.isDir }.associateWith { OpenFile(model.documentUri(it), it.name) }
-                                if (!Opener.open(context, files.getValue(entry), files.values.toList())) model.say(noApp)
-                            }
-                        }, onExport = { model.export(entry) }, onRename = { renaming = entry }, onDelete = { deleting = entry })
+            items(browsing.entries, key = { "entry:" + it.path }) { entry ->
+                EntryRow(entry, model.documentUri(browsing.id, entry), pictures, onOpen = {
+                    if (entry.isDir) {
+                        model.browse(browsing.id, entry.path)
+                    } else {
+                        val files = browsing.entries.filter { !it.isDir }.associateWith { OpenFile(model.documentUri(browsing.id, it), it.name) }
+                        if (!Opener.open(context, files.getValue(entry), files.values.toList())) model.say(noApp)
                     }
-                }
+                }, onExport = { model.export(entry) }, onRename = { renaming = entry }, onDelete = { deleting = entry })
             }
         }
     }
@@ -545,27 +545,21 @@ private fun VaultBrowser(
 }
 
 @Composable
-private fun EntryRow(entry: Entry, onOpen: () -> Unit, onExport: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    val context = LocalContext.current
+private fun EntryRow(
+    entry: Entry,
+    uri: Uri,
+    pictures: PictureCache,
+    onOpen: () -> Unit,
+    onExport: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(40.dp).clip(GfgShapes.field)
-                .background(if (entry.isDir) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon(if (entry.isDir) R.drawable.ic_folder else R.drawable.ic_file), contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!entry.isDir) Text(Formatter.formatShortFileSize(context, entry.size), style = MaterialTheme.typography.bodySmall, color = quiet())
-        }
+    val item = remember(entry, uri) { Item(uri.toString(), entry.name, entry.isDir, if (entry.isDir) -1 else entry.size, entry.mtimeNs / 1_000_000) }
+    FileRow(item, onClick = onOpen, onClickLabel = stringResource(R.string.open_folder, entry.name), pictures = pictures) {
         Box {
             IconButton(onClick = { menu = true }) {
-                Icon(icon(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more_actions_for, entry.name))
+                Icon(icon(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more_actions_for, entry.name), tint = quiet())
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }, shape = GfgShapes.field,
                 containerColor = GfgTheme.colors.glassSolid) {
@@ -627,6 +621,9 @@ private fun VaultSettingsSheet(model: VaultsViewModel, vault: VaultInfo, onDone:
                 SheetDivider()
                 SettingsRow(stringResource(R.string.lock_on_screen_off), onClick = { model.setLockOnScreenOff(vault.id, !vault.lockOnScreenOff) },
                     trailing = { GfgSwitch(vault.lockOnScreenOff, null) })
+                SheetDivider()
+                SettingsRow(stringResource(R.string.close_files), subtitle = stringResource(R.string.close_files_hint),
+                    onClick = { model.setCloseFiles(vault.id, !vault.closeFiles) }, trailing = { GfgSwitch(vault.closeFiles, null) })
                 if (canBiometric) {
                     SheetDivider()
                     SettingsRow(stringResource(R.string.biometric_unlock),

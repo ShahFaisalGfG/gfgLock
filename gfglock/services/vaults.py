@@ -235,11 +235,12 @@ class VaultService(QObject):
     # ── Locking ───────────────────────────────────────────────────────
 
     def lock(self, vault_id: str, force: bool = False) -> bool:
-        """Lock a vault; without `force`, files still open in other programs make it wait (False)."""
+        """Lock a vault. Files other programs still have open for writing make it wait (False), unless `force`
+        or the vault's own "close open files" closes them."""
         opened = self._open.get(vault_id)
         if opened is None:
             return True
-        if not force and opened.drive is not None and opened.drive.open_file_count():
+        if not (force or opened.known.close_files) and opened.drive is not None and opened.drive.open_file_count():
             opened.locking = True
             self.lockWaiting.emit(vault_id, opened.drive.open_file_count())
             self.changed.emit()
@@ -296,7 +297,7 @@ class VaultService(QObject):
                 opened.copies.sync()
             self._absorb(opened)
             if opened.locking:
-                if opened.open_files() == 0:
+                if opened.known.close_files or opened.open_files() == 0:
                     self._close(opened)
                 continue
             left = opened.seconds_left(now)

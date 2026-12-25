@@ -1,11 +1,6 @@
 package com.gfgroyal.kit
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,25 +48,29 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Once around the aurora's loop. */
+private const val DRIFT_MILLIS = 20_000f
+
 /**
  * The screen's background: the theme's surface with two or three soft blobs of the brand hues that
  * drift on a 20-second loop. They are plain radial gradients, so every phone draws them; with motion
- * off they hold still.
+ * off they hold still. So they do for as long as [still] says: each step draws the whole window again,
+ * and a web page or a video over them costs the battery most.
  */
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun AuroraBackground(modifier: Modifier = Modifier, still: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val colors = GfgTheme.colors
     val surface = MaterialTheme.colorScheme.background
     val strength = if (colors.dark) 0.34f else 0.20f
-    val phase by if (GfgTheme.effects.motion) {
-        rememberInfiniteTransition(label = "aurora").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Restart),
-            label = "aurora phase",
-        )
-    } else {
-        remember { mutableFloatStateOf(0.15f) }
+    var phase by remember { mutableFloatStateOf(0.15f) }
+    if (GfgTheme.effects.motion && !still) {
+        LaunchedEffect(Unit) {
+            var last = withInfiniteAnimationFrameMillis { it }
+            while (true) withInfiniteAnimationFrameMillis { now ->
+                phase = (phase + (now - last) / DRIFT_MILLIS) % 1f
+                last = now
+            }
+        }
     }
     Box(
         modifier.drawBehind {

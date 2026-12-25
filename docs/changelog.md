@@ -24,6 +24,7 @@ What changed in each gfgLock release, newest first. The [release notes](../relea
 - 📄 **File icons:** each file shows what kind it is (a picture, video, song, document, archive, or program), with a lock on encrypted ones
 - ☕ The PC stays awake while files are encrypted or decrypted, and the taskbar button shows how far the run has got
 - 🔒 **Lock all** in the Vaults tab, when several vaults are open
+- ✂️ **Close open files when locking**, a switch in each vault's **Opening and auto-lock** (off by default): the vault locks at once instead of waiting for files open in other programs
 - 🧹 Less on screen: no page titles, and shorter words
 - ℹ️ **About** has a table of every shortcut and links to the privacy policy, the licences, and reporting a problem; a start-up failure says what to do next
 - 🐞 Fixed: files opened with gfgLock while its window was already open were now and then lost on a busy PC

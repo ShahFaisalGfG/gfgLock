@@ -103,7 +103,7 @@ A vault is one of two kinds. A sealed vault (the default) takes files only while
 | `gfglock vault repair VAULT` | yes | Rebuild the vault's list of files from the files themselves (refused while the window has it open) |
 | `gfglock vault unlock VAULT --password-stdin` | yes | Unlock in gfgLock, which keeps the vault open (as a drive, or with temporary copies) until it locks; prints its drive |
 | `gfglock vault unlock VAULT` | | Without a password option: open the gfgLock window on the vault's unlock dialog |
-| `gfglock vault lock VAULT` or `--all` | | Lock an open vault, or every one; it waits for files open for writing unless `--force` |
+| `gfglock vault lock VAULT` or `--all` | | Lock an open vault, or every one; it waits for files open for writing unless `--force`, or unless the vault's own **Close open files when locking** is on in the app |
 
 | Option | Command | What it does |
 |---|---|---|

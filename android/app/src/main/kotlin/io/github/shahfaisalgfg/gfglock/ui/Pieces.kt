@@ -1,5 +1,5 @@
-// Pieces.kt - the small parts gfgLock's screens share on top of the kit: text fields in the kit's
-// shape, the busy banner, and the title row of a screen with a way back.
+// Pieces.kt - the small parts gfgLock's screens share on top of the kit: the password field,
+// the busy banner, and the title row of a screen with a way back.
 
 package io.github.shahfaisalgfg.gfglock.ui
 
@@ -14,8 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,45 +28,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.gfgroyal.kit.GfgShapes
+import com.gfgroyal.kit.GfgTextField
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.TintedCard
 import io.github.shahfaisalgfg.gfglock.R
-
-/** A text field in the kit's 16 dp shape, with the accent on focus. */
-@Composable
-fun GfgTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    isError: Boolean = false,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailingIcon: @Composable (() -> Unit)? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        isError = isError,
-        shape = GfgShapes.field,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        visualTransformation = visualTransformation,
-        trailingIcon = trailingIcon,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = scheme.primary,
-            unfocusedBorderColor = scheme.outlineVariant,
-            focusedContainerColor = scheme.surface.copy(alpha = 0.6f),
-            unfocusedContainerColor = scheme.surface.copy(alpha = 0.4f),
-        ),
-        modifier = modifier.fillMaxWidth(),
-    )
-}
 
 /** A password field with a show/hide button; [onDone] runs on the keyboard's Done key. */
 @Composable

@@ -2,6 +2,7 @@ package com.gfgroyal.kit
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +39,26 @@ class KitTest {
             assertReadable("$theme onError", s.onError, s.error)
             assertReadable("$theme inverseOnSurface", s.inverseOnSurface, s.inverseSurface)
         }
+    }
+
+    @Test
+    fun barsLeaveOnTheWayDownAndComeBackOnTheWayUp() {
+        val bars = HidingBars(hideAfter = 60f, showAfter = 30f)
+        repeat(3) { bars.scrolled(20f) }
+        assertFalse("a small move keeps them", bars.hidden)
+        bars.scrolled(1f)
+        assertTrue(bars.hidden)
+        bars.scrolled(-20f)
+        bars.scrolled(5f) // a finger that trembles starts the way up again
+        bars.scrolled(-20f)
+        assertTrue(bars.hidden)
+        bars.scrolled(-11f)
+        assertFalse(bars.hidden)
+        bars.scrolled(100f)
+        bars.pinned = true
+        assertFalse("a screen reader keeps them", bars.hidden)
+        bars.scrolled(100f)
+        assertFalse(bars.hidden)
     }
 
     /** Glass shows blurred content through its tint: text must hold whether that content is white or black. */

@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.shahfaisalgfg.gfglock.GfgLockApp
 import io.github.shahfaisalgfg.gfglock.Settings
+import io.github.shahfaisalgfg.gfglock.browse.PictureCache
 import io.github.shahfaisalgfg.gfglock.browse.Storage
 import io.github.shahfaisalgfg.gfglock.files.SafDocumentStore
 import io.github.shahfaisalgfg.gfglock.files.SafFolder
@@ -127,9 +128,14 @@ class VaultsViewModel(application: Application) : AndroidViewModel(application) 
         mutable.update { if (it.browsing?.id == id) it.copy(browsing = null) else it }
     }
 
-    /** Look for vaults again: file access may have changed, or a folder been copied in. */
+    /** Back in the app: lock what is due, and look for vaults again (file access may have changed, or a folder been copied in). */
     fun refresh() {
-        viewModelScope.launch { withContext(Dispatchers.IO) { store.search() } }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                store.lockIdle()
+                store.search()
+            }
+        }
     }
 
     /** Add the vault in a picked folder: where it is when gfgLock can use that folder, else a copy of it. */
@@ -263,15 +269,19 @@ class VaultsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** The content:// address another app opens the file through (decrypted as it reads). */
-    fun documentUri(entry: Entry): Uri =
-        DocumentsContract.buildDocumentUri(VaultDocumentsProvider.AUTHORITY, "${mutable.value.browsing!!.id}:${entry.path}")
+    /** The content:// address a file in vault [id] is read through (decrypted as it is read). */
+    fun documentUri(id: String, entry: Entry): Uri = DocumentsContract.buildDocumentUri(VaultDocumentsProvider.AUTHORITY, "$id:${entry.path}")
+
+    /** Where the pictures of vault [id]'s files are kept until it locks. */
+    fun pictures(id: String): PictureCache = store.opened(id)?.pictures ?: PictureCache()
 
     // ── Vault settings ───────────────────────────────────────────────
 
     fun setAutoLock(id: String, minutes: Int) = store.setAutoLock(id, minutes)
 
     fun setLockOnScreenOff(id: String, on: Boolean) = store.setLockOnScreenOff(id, on)
+
+    fun setCloseFiles(id: String, on: Boolean) = store.setCloseFiles(id, on)
 
     /** Turn biometric unlock on (the vault is unlocked, so its key is at hand) or off. */
     fun setBiometric(id: String, on: Boolean) {

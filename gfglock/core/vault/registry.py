@@ -70,7 +70,7 @@ class KnownVault:
     The vault's header keeps its name sealed, so this list is where a locked vault's name comes
     from; a vault added from its folder shows the folder's name until its first unlock.
     `generation` is the highest index generation seen here: a vault whose index is older was put
-    back from an earlier copy.
+    back from an earlier copy. With `close_files`, locking doesn't wait for files open on the drive.
     """
 
     folder: str
@@ -79,6 +79,7 @@ class KnownVault:
     open_mode: str = ""
     auto_lock_minutes: int = -1
     generation: int = 0
+    close_files: bool = False
 
 
 class VaultList:
@@ -99,7 +100,7 @@ class VaultList:
             try:
                 found.append(KnownVault(str(item["folder"]), str(item["vault_id"]), str(item["name"]),
                                         str(item.get("open_mode", "")), int(item.get("auto_lock_minutes", -1)),
-                                        int(item.get("generation", 0))))
+                                        int(item.get("generation", 0)), item.get("close_files") is True))
             except (KeyError, TypeError, ValueError):
                 continue
         return found

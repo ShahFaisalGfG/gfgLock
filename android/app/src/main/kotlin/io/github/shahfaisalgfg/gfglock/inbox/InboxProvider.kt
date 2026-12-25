@@ -21,6 +21,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.util.Log
 import androidx.core.os.BundleCompat
 import io.github.shahfaisalgfg.gfglock.GfgLockApp
 import io.github.shahfaisalgfg.gfglock.format.FileNames
@@ -32,7 +33,15 @@ import java.io.IOException
 class InboxProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
+    /** Every call gets an answer: an exception can't always cross to the calling app, which would then see an empty reply. */
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle = try {
+        answer(method, extras)
+    } catch (error: RuntimeException) {
+        Log.e("gfgLock", "the inbox couldn't answer \"$method\"", error)
+        failure("something went wrong in gfgLock; try again")
+    }
+
+    private fun answer(method: String, extras: Bundle?): Bundle {
         val caller = callingPackage ?: return failure("the calling app isn't known")
         val app = context!!.applicationContext as GfgLockApp
         val pairings = Pairings(app).forCaller(caller)

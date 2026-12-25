@@ -28,6 +28,8 @@ Add `<queries><package android:name="io.github.shahfaisalgfg.gfglock" /></querie
 
 Everything else goes through `ContentResolver.call` on the authority `io.github.shahfaisalgfg.gfglock.inbox`. Every reply has `ok` (Boolean) and, when `ok` is false, `message` (a sentence for the user). Call from a background thread: adding a file copies it.
 
+Your call may start gfgLock. Versions up to 0.1.0 weren't ready for a call that early and gave an empty reply (no `ok` in it), or none: wait a second and call again.
+
 | Method | Extras | Reply |
 |---|---|---|
 | `vaults` | none | `vaults`: an ArrayList of Bundles with `vault_id`, `name`, `fingerprint`, `pending` (files waiting for the next unlock) |

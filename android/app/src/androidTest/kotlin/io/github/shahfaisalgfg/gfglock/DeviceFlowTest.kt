@@ -42,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -179,13 +180,53 @@ class DeviceFlowTest {
         assertTrue("a vault with an open file waits", store.info(id)!!.open)
         fd.close()
         val deadline = System.currentTimeMillis() + 5_000
-        while (store.opened(id)!!.handles.get() > 0 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        while (store.opened(id)!!.files.isNotEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
         store.lockIdle(System.currentTimeMillis() + 61_000)
+        assertFalse(store.info(id)!!.open)
+        store.unlock(id, "pw")
+        store.opened(id)!!.lastActivity -= 61_000
+        assertNull("the timer is late, but the vault doesn't open", store.opened(id))
         assertFalse(store.info(id)!!.open)
         store.unlock(id, "pw")
         store.setAutoLock(id, 0)
         store.lockIdle(System.currentTimeMillis() + 10L * 24 * 60 * 60 * 1000)
         assertTrue("Never means never", store.info(id)!!.open)
+    }
+
+    @Test
+    fun aFileOpenInAnotherAppEndsWithTheVaultOnlyWhenTheVaultSaysSo() {
+        val (id, _) = store.create("Cut", "pw", false, light)
+        made.add(id)
+        val doc = DocumentsContract.createDocument(resolver, document(id, ""), "video/mp4", "film.mp4")!!
+        val film = pattern("film", 1_000_000)
+        resolver.openOutputStream(doc)!!.use { it.write(film) }
+        fun readOn(closes: Boolean): Boolean {
+            store.setCloseFiles(id, closes)
+            return ParcelFileDescriptor.AutoCloseInputStream(resolver.openFileDescriptor(doc, "r")!!).use { input ->
+                assertEquals(film[0].toInt() and 0xff, input.read())
+                store.lock(id)
+                input.channel.position(700_000) // past what the system has read ahead
+                val left = runCatching { input.readBytes() }.getOrNull()
+                left.contentEquals(film.copyOfRange(700_000, film.size))
+            }.also { store.unlock(id, "pw") }
+        }
+        assertTrue("a player goes on by default", readOn(closes = false))
+        assertFalse("nothing can be read once the vault closed it", readOn(closes = true))
+        // What was written before the lock is in the vault.
+        val note = DocumentsContract.createDocument(resolver, document(id, ""), "text/plain", "note.txt")!!
+        ParcelFileDescriptor.AutoCloseOutputStream(resolver.openFileDescriptor(note, "w")!!).use { output ->
+            output.write("kept".toByteArray())
+            store.lock(id)
+            assertTrue(runCatching { output.write("late".toByteArray()) }.isFailure)
+        }
+        store.unlock(id, "pw")
+        assertEquals("kept", resolver.openInputStream(note)!!.use { it.readBytes().decodeToString() })
+        // An open file doesn't hold such a vault open past its idle time.
+        store.setAutoLock(id, 1)
+        resolver.openFileDescriptor(doc, "r")!!.use {
+            store.lockIdle(System.currentTimeMillis() + 61_000)
+            assertFalse(store.info(id)!!.open)
+        }
     }
 
     @Test

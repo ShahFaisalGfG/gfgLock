@@ -113,6 +113,7 @@ class VaultsController(QObject):
                 or known.vault_id in self._working else "open" if opened else "locked",
                 "mode": opened.mode if opened else self._service.mode_for(known),
                 "ownMode": known.open_mode, "ownMinutes": known.auto_lock_minutes,
+                "closeFiles": known.close_files,
                 "letter": opened.drive.letter if opened and opened.drive else "",
                 "canDelete": not missing,  # its folder holds a vault header (readable by this gfgLock or not)
                 "detail": "", "locksIn": "", "extendText": "",
@@ -434,6 +435,16 @@ class VaultsController(QObject):
             opened.minutes = self._service.minutes_for(known)
             opened.deadline = 0.0  # the new period counts from the last use
             opened.warned = False
+        self.changed.emit()
+
+    @Slot(str, bool)
+    def setCloseFiles(self, vault_id: str, on: bool) -> None:
+        """Whether locking this vault closes the files open on its drive instead of waiting for them."""
+        self._service.vault_list.update(vault_id, close_files=on)
+        opened = self._service.get(vault_id)
+        known = self._known(vault_id)
+        if opened is not None and known is not None:
+            opened.known = known
         self.changed.emit()
 
     # ── Requests from the command line (gfglock vault unlock/lock) ────────

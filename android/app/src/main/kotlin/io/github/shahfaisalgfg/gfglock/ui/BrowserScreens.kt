@@ -68,6 +68,7 @@ import com.gfgroyal.kit.ChipRow
 import com.gfgroyal.kit.EmptyState
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GfgSwitch
+import com.gfgroyal.kit.GfgTextField
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.GlassDialog
 import com.gfgroyal.kit.GlassSheet
@@ -75,9 +76,9 @@ import com.gfgroyal.kit.GlassSurface
 import com.gfgroyal.kit.Illustration
 import com.gfgroyal.kit.NAV_BAR_GAP
 import com.gfgroyal.kit.NAV_BAR_HEIGHT
-import com.gfgroyal.kit.SCREEN_EDGE
 import com.gfgroyal.kit.PillButton
 import com.gfgroyal.kit.PillKind
+import com.gfgroyal.kit.SCREEN_EDGE
 import com.gfgroyal.kit.SettingsRow
 import com.gfgroyal.kit.TintedCard
 import io.github.shahfaisalgfg.gfglock.R
@@ -85,6 +86,7 @@ import io.github.shahfaisalgfg.gfglock.RecentFile
 import io.github.shahfaisalgfg.gfglock.browse.FileKind
 import io.github.shahfaisalgfg.gfglock.browse.Item
 import io.github.shahfaisalgfg.gfglock.browse.Location
+import io.github.shahfaisalgfg.gfglock.browse.PictureCache
 import io.github.shahfaisalgfg.gfglock.browse.Playable
 import io.github.shahfaisalgfg.gfglock.browse.Show
 import io.github.shahfaisalgfg.gfglock.browse.SortBy
@@ -329,27 +331,47 @@ private fun Note(text: String) {
 
 @Composable
 private fun ItemRow(model: BrowserViewModel, ui: BrowserUi, item: Item, actions: FolderActions) {
-    val picked = item.id in ui.selected
-    TintedCard(
-        Modifier.fillMaxWidth().itemSemantics(item, picked),
+    FileRow(
+        item,
         onClick = { model.tap(item, actions.offer, actions.open) },
         onClickLabel = if (item.encrypted) stringResource(R.string.decrypt) else stringResource(R.string.open_folder, item.name),
         onLongClick = { model.toggle(item) },
+        picked = item.id in ui.selected,
+        button = if (item.isDir) null else ({
+            IconButton({ model.show(BrowserSheet.Actions(item)) }) {
+                Icon(icon(R.drawable.ic_more_vert), stringResource(R.string.more_actions_for, item.name), tint = quiet())
+            }
+        }),
+    )
+}
+
+/** A file or folder in a list, on the phone or in a vault: its picture, name, and facts, with its [button] at the end. */
+@Composable
+fun FileRow(
+    item: Item,
+    onClick: () -> Unit,
+    onClickLabel: String,
+    onLongClick: (() -> Unit)? = null,
+    picked: Boolean = false,
+    pictures: PictureCache = phonePictures,
+    button: (@Composable () -> Unit)? = null,
+) {
+    TintedCard(
+        Modifier.fillMaxWidth().itemSemantics(item, picked),
+        onClick = onClick,
+        onClickLabel = onClickLabel,
+        onLongClick = onLongClick,
         color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(Modifier.padding(start = 10.dp, end = if (item.isDir) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box { Preview(item, 40.dp); if (item.encrypted) LockMark(Modifier.align(Alignment.BottomEnd)) }
+        Row(Modifier.padding(start = 10.dp, end = if (button == null) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box { Preview(item, 40.dp, pictures); if (item.encrypted) LockMark(Modifier.align(Alignment.BottomEnd)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta(item), style = MaterialTheme.typography.bodySmall, color = quiet(), maxLines = 1)
             }
             if (item.encrypted) MethodTag(item.name)
-            if (!item.isDir) {
-                IconButton({ model.show(BrowserSheet.Actions(item)) }) {
-                    Icon(icon(R.drawable.ic_more_vert), stringResource(R.string.more_actions_for, item.name), tint = quiet())
-                }
-            }
+            button?.invoke()
         }
     }
 }

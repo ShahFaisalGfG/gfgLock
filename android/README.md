@@ -6,14 +6,28 @@ The Android app reads and writes the same encrypted files (`.gfglock`, `.gfgcha`
 
 - **Files**: a built-in file browser (the phone's storage, Download, Documents, SD cards and USB drives, and recently encrypted files) with breadcrumbs, a list or grid, sorting, an All / Encrypted / Not encrypted filter, search (into subfolders too), and multi-select. Files and whole folders encrypt and decrypt where they are, or into a folder you choose; originals are deleted once each result is saved and checked (switch it off per batch, or in Settings), and only while they are still the file that was read. It needs All files access (Android 11 and newer) or the storage permission (Android 8 to 10); without it, it browses folders you add through the system picker. Vault folders are left out, so encrypting a whole folder never breaks a vault in it.
 - **Pictures, Movies, and Music**: every folder on the phone with pictures, videos, or songs, each shown by its newest one. What you do with a folder here applies to the files it shows, not to other files in it.
-- **Opening files**: pictures, videos, and songs open in Media Downloader's viewer and players when it is installed; everything else, and those without it, open in the phone's default app.
+- **Opening files**: gfgLock asks which app opens a type of file the first time and remembers it: one app each for videos, music, and pictures, and one for each other ending (`.pdf`, `.docx`). Media Downloader's viewer and players are among the choices. The phone's own defaults aren't used or changed. Change a choice, or go back to being asked, in Settings under **Open with**.
 - **Picking and sharing**: encrypt and decrypt files picked in the system file picker or shared from any app ("Share to gfgLock"). With file access, results go next to the originals; otherwise they go to `Download/gfgLock`, or to a folder you choose. Each file is written to a temporary file, checked, and only then given its name, as on the desktop. Batches run in the foreground with a notification and a Stop button.
 - **Security at a glance**: a status card says whether every vault is locked or when an open one locks itself, with Lock now; the security checkup in Settings lists recovery keys saved, auto-lock, biometric unlock, and screenshot blocking, each a tap away from its fix. "Block screenshots", which also hides gfgLock in recent apps, is on by default.
 - **Vaults**: make, unlock (password, recovery key, or fingerprint and face), browse, add, save decrypted copies, rename, delete, repair, change the password, and make a new recovery key (shown on a screen that blocks screenshots). Vaults are kept in `Documents/gfgLock Vaults`, or a folder you choose in Settings, so uninstalling gfgLock leaves them there and installing it again finds them. Without file access they stay inside the app, where an uninstall deletes them; the Vaults tab says so and moves them out. gfgLock for Windows opens vault folders as they are.
+- **Previews in a vault**: pictures, videos, and songs in an unlocked vault show their thumbnail or cover, decrypted in memory only and forgotten when the vault locks.
 - **Files app**: an unlocked vault appears as a place in the Files app and every app's file picker. Reads and writes decrypt and encrypt 64 KiB at a time in memory.
-- **Locking**: a vault locks after its idle time (it waits while a file is open, as on the desktop), when the screen turns off, from the notification shown while any vault is unlocked, and whenever the system closes the app.
+- **Locking**: a vault locks after its idle time (it waits while a file is open in another app, unless the vault's **Close open files when locking** is on; that switch is off by default and also stops a video playing from the vault), when the screen turns off, from the notification shown while any vault is unlocked, and whenever the system closes the app. The app keeps running while a vault is unlocked, so it locks on time in the background too, and the notification goes with the lock. Some phones stop it all the same to save battery, and a video playing from the vault in another app then stops: gfgLock asks to run in the background each time a vault is unlocked, until you allow it (also in Settings, under **Vaults**). On Android 13 and newer the notification can be swiped away before that; the vault still locks on time.
 - **Updates**: **Check for updates** in Settings > About asks GitHub for a newer version (a release tagged `android-vX.Y.Z`) and opens its page. It is the only connection the app makes, and only when tapped.
 - **Other apps**: Media Downloader can save into a vault without its password: see [Adding files to a vault from another app](docs/inbox-api.md).
+
+## How to add files to a locked vault
+
+A vault with **Accept files while locked** on takes new files without its password. Turn it on when you create the vault, or later in the unlocked vault's settings, under **Other apps**. Each file is encrypted for that vault alone, waits inside it, and joins it at the next unlock. The app that adds it can't open the vault or see what is in it.
+
+| Who adds the file | How |
+|---|---|
+| **Media Downloader** | In its Settings, under **gfgLock vault**, tap **Save into a vault**. gfgLock opens: choose the vault, type its password, and tap **Allow**. Then turn on **Save to gfgLock** for a download, and it goes into the vault |
+| **Another app** | Only an app that supports gfgLock can ask, and you allow it the same way, once per vault. Developers: see [Adding files to a vault from another app](docs/inbox-api.md) |
+| **You, on the phone** | Unlock the vault first: select files in the Files tab and tap **Vault**, or use **Add files** in the open vault. Android has no way to drop files into a locked one |
+| **You, on a PC** | For a vault whose folder is on the PC, use `gfglock vault add`: see [the Windows steps](../readme.md#how-to-add-files-to-a-locked-vault) |
+
+Sharing a file to gfgLock from another app encrypts it as a separate file; it doesn't put it into a vault.
 
 ## Screenshots
 
@@ -41,7 +55,7 @@ You need JDK 21 (`JAVA_HOME`) and the Android SDK with NDK 27.1.12297006 and CMa
 .\gradlew.bat :app:assembleDebug
 ```
 
-A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. On Google Play, All files access needs the "disk/folder encryption" declaration.
+A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. On Google Play, All files access needs the "disk/folder encryption" declaration, and the vault service (`FOREGROUND_SERVICE_SPECIAL_USE`) needs its use described.
 
 ## Tests
 

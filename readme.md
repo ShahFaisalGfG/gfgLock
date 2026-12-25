@@ -37,6 +37,7 @@ gfgLock is a **free, open-source** desktop app that encrypts and decrypts files 
   - [Quick Start](#quick-start)
   - [Vaults](#vaults)
     - [Opening a vault: drive or temporary copies](#opening-a-vault-drive-or-temporary-copies)
+    - [How to add files to a locked vault](#how-to-add-files-to-a-locked-vault)
     - [How a vault is protected](#how-a-vault-is-protected)
   - [Command Line](#command-line)
     - [For AI Coding Agents](#for-ai-coding-agents)
@@ -181,11 +182,11 @@ A vault is a virtual encrypted partition. Unlock it with its password and it ope
 3. Save the recovery key: **Save recovery key** writes it to a text file in Documents and shows it in File Explorer; **Copy** and **Print** are there too. Keep a copy off this PC, on paper, a USB drive, or in a password manager. **Finish** waits until you tick that you saved it.
 4. The vault is open: **Open V:** shows its drive, **Files** lists it inside gfgLock, and **Lock** locks it.
 
-**Auto-lock.** An open vault locks after 60 minutes without use. Use means writing, creating, renaming, or deleting files, or reading more than 1 MB from a file, so a film playing from it keeps it open, while File Explorer browsing its folders doesn't. Two minutes before, a notice above your other windows shows the time left and offers **Keep open** and **Lock now**. **Keep open** adds one more period to the time left, this time only, and says the total first (for example **Keep open 1 more hour (locks in 1 h 59 min)**); the same item is in the vault's **More actions**. Every vault also locks when Windows locks, sleeps, or signs out, and when gfgLock closes. A file still open in another program makes the lock wait until it is closed; **Lock now, even with files open** in the vault's **More actions** (**⋯**) doesn't wait.
+**Auto-lock.** An open vault locks after 60 minutes without use. Use means writing, creating, renaming, or deleting files, or reading more than 1 MB from a file, so a film playing from it keeps it open, while File Explorer browsing its folders doesn't. Two minutes before, a notice above your other windows shows the time left and offers **Keep open** and **Lock now**. **Keep open** adds one more period to the time left, this time only, and says the total first (for example **Keep open 1 more hour (locks in 1 h 59 min)**); the same item is in the vault's **More actions**. Every vault also locks when Windows locks, sleeps, or signs out, and when gfgLock closes. A file still open in another program makes the lock wait until it is closed; **Lock now, even with files open** in the vault's **More actions** (**⋯**) doesn't wait. To have a vault never wait, turn on **Close open files when locking** under **Opening and auto-lock** there: it is off by default, applies to vaults opened as a drive, and loses unsaved changes.
 
 **Forgot the password?** Choose **Recover with the recovery key** in the vault's **More actions**, type the key (case and hyphens don't matter, and a mistyped group is caught), and choose a new password. A fresh recovery key replaces the one you used. Without the password and the recovery key, nobody can open the vault, gfgLock included.
 
-**Sealed, or for Media Downloader.** A vault you create in gfgLock is **Sealed**, as its card says: nothing can be put into it without its password or recovery key. A vault created from Media Downloader's **Vault** tab **Takes files while locked**, so your downloads go into it even while it is locked and join it at the next unlock. Media Downloader lists only vaults of that kind. To change a vault's kind, unlock it and use its **More actions**.
+**Sealed, or for Media Downloader.** A vault you create in gfgLock is **Sealed**, as its card says: nothing can be put into it without its password or recovery key. A vault created from Media Downloader's **Vault** tab **Takes files while locked**, so your downloads go into it even while it is locked and join it at the next unlock. Media Downloader lists only vaults of that kind. To change a vault's kind, unlock it and use its **More actions**. Other apps and you can add files to such a vault too: see [How to add files to a locked vault](#how-to-add-files-to-a-locked-vault).
 
 **Moving a vault.** A vault is an ordinary folder: copy or back it up like one, and **Add existing vault** brings it into gfgLock on another PC. Until its first unlock there, it goes by its folder's name.
 
@@ -199,6 +200,39 @@ A vault is a virtual encrypted partition. Unlock it with its password and it ope
 | **With temporary copies** | Nothing | A file you open from **Files** is decrypted into a private folder in `%LOCALAPPDATA%\gfgLock\Open`, saved changes go back into the vault, and the copies are wiped when the vault locks. While a copy is open, its decrypted bytes are on the disk |
 
 **Preferences > Vaults** picks the way for every vault, and **Opening and auto-lock** in a vault's **More actions** can choose its own. A change applies at the vault's next unlock. Without WinFsp, a vault set to open as a drive opens with temporary copies and says why.
+
+### How to add files to a locked vault
+
+A vault whose card says **Takes files while locked** accepts new files without its password. Each file is encrypted for that vault alone and waits inside it, and at the next unlock it appears in the vault's **Downloads** folder. Adding a file never opens the vault or shows what is in it.
+
+**First, allow it.** A vault made in gfgLock starts as **Sealed**, which refuses files while locked. Unlock it once and choose **Allow adding files while locked** in its **More actions** (**⋯**).
+
+| Who adds the file | How |
+|---|---|
+| **Media Downloader** | Choose **Use for downloads** on the vault's card in its **Vault** tab. Every finished download then goes into the vault |
+| **You, from a terminal** | Run `gfglock vault add` with the vault's name and the files, as below |
+| **You, from File Explorer** | Make a **Send to** entry once (steps below), then right-click files and choose it |
+| **Another app or a script** | Have it run the same `gfglock vault add` command, for example a download manager that can run a program when a download finishes. It needs no password, and `--json` gives a result a program can read |
+
+```powershell
+gfglock vault add "My vault" "D:\Scans\passport.pdf"
+gfglock vault add "My vault" "D:\Videos\film.mp4" --into Videos --move
+```
+
+`--into` picks another folder in the vault, and `--move` deletes the original once it is safely in the vault; without it the original stays where it is, unencrypted. `gfglock vault list` shows your vaults and which of them take files while locked. If the terminal doesn't find `gfglock`, see [Command Line](#command-line).
+
+**To make the Send to entry:**
+
+1. Press **Win+R**, type `shell:sendto`, and press **Enter**.
+2. Right-click in the folder that opens and choose **New > Shortcut**.
+3. As the location, type the path of `gfglock.exe` in quotes, then `vault add` and your vault's name in quotes. For an installation for all users: `"C:\Program Files\gfgLock\bin\gfglock.exe" vault add "My vault"`. For an installation for your account only, the path is `"%APPDATA%\gfgLock\bin\gfglock.exe"`.
+4. Name it, for example *My vault (locked)*. It is now under **Send to** when you right-click files (on Windows 11, under **Show more options**).
+
+It takes files, not folders, and leaves the originals in place; add `--move` after `vault add` to delete them once they are in the vault.
+
+**What doesn't work:** files dropped on the gfgLock window go to its **Encrypt** tab, not into a vault, and files copied into the vault's own folder are never added and stay unencrypted.
+
+On Android, apps are allowed one by one: see [gfgLock for Android](https://github.com/ShahFaisalGfG/gfgLock/blob/main/android/README.md#how-to-add-files-to-a-locked-vault).
 
 ### How a vault is protected
 

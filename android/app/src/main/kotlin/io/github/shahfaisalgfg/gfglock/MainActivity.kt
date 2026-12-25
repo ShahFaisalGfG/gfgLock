@@ -67,7 +67,9 @@ import io.github.shahfaisalgfg.gfglock.ui.FolderActions
 import io.github.shahfaisalgfg.gfglock.ui.FolderScreen
 import io.github.shahfaisalgfg.gfglock.ui.GfgLockTheme
 import io.github.shahfaisalgfg.gfglock.ui.HomeScreen
+import io.github.shahfaisalgfg.gfglock.ui.KeepRunningQuestion
 import io.github.shahfaisalgfg.gfglock.ui.MainViewModel
+import io.github.shahfaisalgfg.gfglock.ui.OpenWithSheet
 import io.github.shahfaisalgfg.gfglock.ui.PendingFiles
 import io.github.shahfaisalgfg.gfglock.ui.SecurityHero
 import io.github.shahfaisalgfg.gfglock.ui.SelectionBar
@@ -159,6 +161,7 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
     LifecycleResumeEffect(Unit) {
         browserModel.refresh()
         vaultsModel.refresh()
+        (context.applicationContext as GfgLockApp).session.resume()
         onPauseOrDispose { }
     }
     // A batch that worked closes its dialog and says so; one that didn't says why in the dialog.
@@ -292,6 +295,8 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
     BrowserSheets(browserModel, browser, folderActions, vaults, onAccess = { if (Build.VERSION.SDK_INT >= 30) openAccessSettings(context) }) { vault, items ->
         browserModel.vaultFiles(items) { uris -> if (!vaultsModel.addFilesTo(vault.id, uris)) unlockFor = vault }
     }
+    OpenWithSheet(vaultsModel::say)
+    KeepRunningQuestion(vaults.filter { it.open }.map { it.id }, busy = unlockFor != null || vaultsUi.recoveryKey != null || vaultsUi.busy != null)
     unlockFor?.let { vault ->
         UnlockDialog(vaultsModel, vault, onDone = { unlockFor = null }, onCancel = { vaultsModel.dropPendingAdd(); unlockFor = null })
     }

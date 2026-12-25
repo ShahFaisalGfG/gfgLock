@@ -108,7 +108,10 @@ fun SettingsScreen(
                 icon = icon(R.drawable.ic_folder),
                 onClick = place.change,
             )
+            KeepRunningRow()
         }
+
+        OpenWithSection()
 
         SettingsSection(stringResource(R.string.privacy)) {
             SettingsRow(

@@ -6,8 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Other apps read an open vault's files through gfgLock, so it has to keep running behind them. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- The file browser: All files access on Android 11 and newer (Google Play allows it for
          disk and folder encryption apps after a declaration), the storage permissions before. -->
@@ -21,10 +24,14 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
 
-    <!-- Media Downloader, whose viewer and players open pictures, videos, and songs. -->
+    <!-- Media Downloader, whose viewer and players open pictures, videos, and songs, and the apps that open any kind of file. -->
     <queries>
         <package android:name="com.gfgroyal.mediadownloader" />
         <package android:name="com.gfgroyal.mediadownloader.debug" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="*/*" />
+        </intent>
     </queries>
 
     <!-- Nothing decrypted and no vault key may leave the phone in a backup. -->
@@ -88,6 +95,9 @@
         <receiver
             android:name=".vaults.VaultSession$LockReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".vaults.VaultSession$CheckReceiver"
+            android:exported="false" />
         <!-- "Open with" and "Share" from the file browser hand other apps one file at a time. -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -102,6 +112,14 @@
             android:name=".files.CryptoService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".vaults.VaultService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Locks unlocked vaults on time and when the screen turns off" />
+        </service>
     </application>
 
 </manifest>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,16 +23,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -63,6 +69,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /** One destination in the [FloatingNavBar]. */
 @Immutable
@@ -76,6 +83,9 @@ val SCREEN_EDGE = 16.dp
 
 /** The space between the floating bar and the bottom of the screen (or the gesture area). */
 val NAV_BAR_GAP = 8.dp
+
+/** All the room the floating bar takes. */
+val NAV_BAR_SPACE = NAV_BAR_HEIGHT + NAV_BAR_GAP * 2
 
 /** How far the content fades out as it reaches the floating bar's bottom edge. */
 private val FADE_BAND = 40.dp
@@ -111,7 +121,10 @@ fun FloatingNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                        Text(item.label, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        // Four names in large text don't fit on a phone: a long one gets smaller instead of losing its ends.
+                        val style = MaterialTheme.typography.labelMedium
+                        Text(item.label, Modifier.padding(horizontal = 8.dp), color = tint, style = style, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize))
                     }
                 }
             }
@@ -125,7 +138,9 @@ fun FloatingNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit,
  * status bar, which then turns to glass. A screen the bottom bar doesn't name gives a [title]: its list
  * starts with [largeTitle], and the title moves into the glass. [bottomInset] is room for
  * something the bottom bar carries above itself (a mini player). The aurora and the content are what
- * the glass bars blur.
+ * the glass bars blur; [front] lies over them, for a web page or a video, which can be neither blurred nor
+ * faded. The aurora holds [still] under one. With [bars], the bottom bar, whose own part is [barSpace] high,
+ * leaves while the content is scrolled down; what it carries above itself moves into its place.
  */
 @Composable
 fun LargeTitleScaffold(
@@ -135,15 +150,23 @@ fun LargeTitleScaffold(
     bottomBar: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
     bottomInset: Dp = 0.dp,
+    still: Boolean = false,
+    bars: HidingBars? = null,
+    barSpace: Dp = NAV_BAR_SPACE,
+    front: @Composable (PaddingValues) -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val padding = remember(top, bottom, bottomInset) { PaddingValues(top = top, bottom = bottom + NAV_BAR_HEIGHT + NAV_BAR_GAP * 2 + 8.dp + bottomInset) }
+    // With the phone on its side, the navigation buttons and the camera take room at the sides.
+    val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+    val padding = remember(top, bottom, bottomInset) { PaddingValues(top = top, bottom = bottom + NAV_BAR_SPACE + 8.dp + bottomInset) }
     Box(modifier.fillMaxSize()) {
-        AuroraBackground(Modifier.fillMaxSize().glassSource()) {
-            Box(Modifier.fillMaxSize().fadeBelow(bottom + NAV_BAR_GAP)) { content(padding) }
+        AuroraBackground(Modifier.fillMaxSize().glassSource(), still) {
+            val scrolls = if (bars != null) Modifier.nestedScroll(bars.connection) else Modifier
+            Box(Modifier.fillMaxSize().fadeBelow(bottom + NAV_BAR_GAP) { 1f - (bars?.gone ?: 0f) }.then(sides).then(scrolls)) { content(padding) }
         }
+        Box(sides) { front(padding) }
         AnimatedVisibility(
             visible = collapsed,
             enter = fadeIn(GfgMotion.fade()),
@@ -162,8 +185,9 @@ fun LargeTitleScaffold(
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + NAV_BAR_HEIGHT + NAV_BAR_GAP * 2 + bottomInset)) { snackbarHost() }
-        Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + NAV_BAR_SPACE + bottomInset)) { snackbarHost() }
+        val leaving = if (bars != null) Modifier.offset { IntOffset(0, (barSpace.toPx() * bars.gone).roundToInt()) } else Modifier
+        Box(Modifier.align(Alignment.BottomCenter).then(leaving).then(sides)) { bottomBar() }
     }
 }
 
@@ -171,14 +195,17 @@ fun LargeTitleScaffold(
  * Fades the content out over [FADE_BAND] so it is gone [edge] above the bottom of the screen. Lists scroll
  * under the floating bar, and without this they show through the gap between the bar and the screen's
  * bottom edge. The aurora behind stays, and the glass bar still blurs the content above its lower half.
+ * [shown] is how much of the bar there is: without one, the content goes on to the screen's edge.
  */
-private fun Modifier.fadeBelow(edge: Dp): Modifier =
+private fun Modifier.fadeBelow(edge: Dp, shown: () -> Float): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            val end = size.height - edge.toPx()
+            val part = shown()
+            if (part == 0f) return@drawWithContent
+            val end = size.height - edge.toPx() * part
             drawRect(
-                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = end - FADE_BAND.toPx(), endY = end),
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = end - FADE_BAND.toPx() * part, endY = end),
                 blendMode = BlendMode.DstIn,
             )
         }

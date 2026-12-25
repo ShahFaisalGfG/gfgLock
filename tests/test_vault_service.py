@@ -5,6 +5,7 @@ import sys
 import textwrap
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QCoreApplication
@@ -14,7 +15,7 @@ from gfglock.core.format_v2 import KdfParams
 from gfglock.core.vault.registry import VaultList
 from gfglock.core.vault.vault import Vault
 from gfglock.services import vault_drive
-from gfglock.controllers.vaults_ctrl import extend_text
+from gfglock.controllers.vaults_ctrl import VaultsController, extend_text
 from gfglock.services.vaults import VaultService
 from gfglock.utils.settings import get_default_settings, save_settings
 
@@ -188,9 +189,29 @@ def test_locking_waits_for_files_open_on_the_drive_unless_forced(service) -> Non
     assert wait_for(lambda: (svc.tick(), not svc.is_open(vault_id))[1])
 
 
-def test_command_line_requests_unlock_lock_and_report_wrong_passwords(service) -> None:
-    from gfglock.controllers.vaults_ctrl import VaultsController
+def test_a_vault_can_close_open_files_instead_of_waiting(service) -> None:
+    """The vault's own switch, off by default, applies to a lock that is already waiting too."""
+    svc, vault_id, events = service
+    svc.unlock(vault_id, "pw")
+    assert wait_for(lambda: svc.is_open(vault_id))
+    opened = svc.get(vault_id)
+    assert opened is not None and not opened.known.close_files
+    opened.drive = SimpleNamespace(letter="V", open_file_count=lambda: 1, last_activity=time.monotonic(), unmount=lambda: None)
+    assert svc.lock(vault_id) is False and ("lockWaiting", vault_id, 1) in events
+    controller = VaultsController(svc)
+    controller.setCloseFiles(vault_id, True)
+    assert svc.vault_list.load()[0].close_files and controller.vaults[0]["closeFiles"]
+    svc.tick()
+    assert not svc.is_open(vault_id)
+    svc.unlock(vault_id, "pw")
+    assert wait_for(lambda: svc.is_open(vault_id))
+    opened = svc.get(vault_id)
+    assert opened is not None and opened.known.close_files
+    opened.drive = SimpleNamespace(letter="V", open_file_count=lambda: 1, last_activity=time.monotonic(), unmount=lambda: None)
+    assert svc.lock(vault_id)
 
+
+def test_command_line_requests_unlock_lock_and_report_wrong_passwords(service) -> None:
     svc, vault_id, _events = service
     controller = VaultsController(svc)
     answers: list[dict] = []
@@ -215,8 +236,6 @@ def test_command_line_requests_unlock_lock_and_report_wrong_passwords(service) -
 
 
 def test_a_vault_whose_header_cant_be_read_shows_why_without_breaking_the_list(service, tmp_path) -> None:
-    from gfglock.controllers.vaults_ctrl import VaultsController
-
     svc, vault_id, _events = service
     header = tmp_path / "Personal" / "vault.gfgv"
     header.write_text(header.read_text(encoding="utf-8").replace('"version": 2', '"version": 1'), encoding="utf-8")
@@ -226,8 +245,6 @@ def test_a_vault_whose_header_cant_be_read_shows_why_without_breaking_the_list(s
 
 
 def test_lock_all_locks_every_open_vault(service) -> None:
-    from gfglock.controllers.vaults_ctrl import VaultsController
-
     svc, vault_id, _events = service
     svc.unlock(vault_id, "pw")
     assert wait_for(lambda: svc.is_open(vault_id))

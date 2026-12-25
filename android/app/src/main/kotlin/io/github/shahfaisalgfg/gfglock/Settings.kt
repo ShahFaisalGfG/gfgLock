@@ -117,6 +117,12 @@ class Settings(context: Context) {
         prefs.edit { putString(RECENT, array.toString()) }
     }
 
+    /** The apps the user chose to open files in: an OpenType, and the app's key (see ui/Opener.kt). A type without one is asked about. */
+    val openers: Map<String, String>
+        get() = prefs.all.filterKeys { it.startsWith(OPENER) }.entries.associate { it.key.removePrefix(OPENER) to it.value.toString() }
+
+    fun setOpener(type: String, key: String?) = prefs.edit { putString(OPENER + type, key) }
+
     /** The options a new batch runs with. */
     fun batchOptions(): BatchOptions = BatchOptions(algorithm, keySetting.params, deleteOriginals)
 
@@ -136,6 +142,7 @@ class Settings(context: Context) {
         const val RECOVERY = "recovery_saved"
         const val SEEN = "encrypted_seen"
         const val RECENT = "recent"
+        const val OPENER = "opener_"
         const val MAX_RECENT = 10
         const val MAX_SEEN = 5000
     }

@@ -99,9 +99,11 @@ class VaultDocumentsProvider : DocumentsProvider() {
         }
         if ('t' in mode || mode == "w") blob.truncate(0)
         val storage = context!!.getSystemService(StorageManager::class.java)
-        open.handles.incrementAndGet()
+        val file = BlobCallback(open, path, blob, writable)
         if (writable) writing[blob.fileId.hex()] = blob
-        return storage.openProxyFileDescriptor(ParcelFileDescriptor.parseMode(mode), BlobCallback(open, path, blob, writable), handler)
+        open.files.add(file)
+        if (open.closing) file.close()
+        return storage.openProxyFileDescriptor(ParcelFileDescriptor.parseMode(mode), file, handler)
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
@@ -173,8 +175,9 @@ class VaultDocumentsProvider : DocumentsProvider() {
         private val path: String,
         private val blob: Blob,
         private val writable: Boolean,
-    ) : ProxyFileDescriptorCallback() {
+    ) : ProxyFileDescriptorCallback(), OpenFile {
         private var written = false
+        private var closed = false
 
         override fun onGetSize(): Long = blob.size
 
@@ -197,7 +200,13 @@ class VaultDocumentsProvider : DocumentsProvider() {
             io("fsync") { blob.flush() }
         }
 
-        override fun onRelease() {
+        override fun onRelease() = close()
+
+        /** The app closed the file, or the vault locked and closes it. */
+        @Synchronized
+        override fun close() {
+            if (closed) return
+            closed = true
             runCatching { blob.close() }
             val id = blob.fileId.hex()
             try {
@@ -212,12 +221,15 @@ class VaultDocumentsProvider : DocumentsProvider() {
                 notifyChildren("${open.vault.vaultId}:${path.substringBeforeLast('/', "")}")
             } finally {
                 writing.remove(id, blob)
-                open.handles.decrementAndGet()
+                open.files.remove(this)
             }
         }
 
         private inline fun <T> io(operation: String, block: () -> T): T = try {
-            block()
+            synchronized(this) {
+                if (closed) throw ErrnoException(operation, OsConstants.EIO)
+                block()
+            }
         } catch (error: ErrnoException) {
             throw error
         } catch (error: GfgLockException) {

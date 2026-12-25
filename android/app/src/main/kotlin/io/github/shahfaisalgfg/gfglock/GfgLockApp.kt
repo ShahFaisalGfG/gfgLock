@@ -13,11 +13,14 @@ class GfgLockApp : Application() {
     /** Argon2id in native code, 4 threads (one per lane of the desktop's cost). */
     val argon2 = NativeArgon2(threads = 4)
 
-    /** The vaults on this phone and the unlocked ones. */
-    lateinit var vaults: VaultStore
-        private set
+    /**
+     * The vaults on this phone and the unlocked ones, made when first asked for: when another app starts
+     * gfgLock by calling a provider, that call can arrive before [onCreate] has run.
+     */
+    val vaults: VaultStore by lazy { VaultStore(this, argon2) }
 
-    private lateinit var session: VaultSession
+    /** What follows the unlocked vaults: the idle lock and the notification. */
+    val session: VaultSession by lazy { VaultSession(this, vaults) }
 
     override fun onCreate() {
         super.onCreate()
@@ -31,8 +34,7 @@ class GfgLockApp : Application() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_VAULTS, getString(R.string.channel_vaults), NotificationManager.IMPORTANCE_LOW),
         )
-        vaults = VaultStore(this, argon2)
-        session = VaultSession(this, vaults)
+        session // follows the vaults from the start
     }
 
     companion object {

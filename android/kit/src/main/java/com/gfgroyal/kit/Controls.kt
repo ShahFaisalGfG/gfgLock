@@ -37,16 +37,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,9 +60,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
@@ -124,6 +136,7 @@ fun <T> SegmentedPill(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     onGlass: Boolean = false,
+    icon: (@Composable (T) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -146,10 +159,11 @@ fun <T> SegmentedPill(
                         .selectable(selected = chosen, role = Role.RadioButton) {
                             if (!chosen) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onSelect(value)
-                        },
+                        }.then(if (icon != null) Modifier.semantics { contentDescription = label } else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (icon != null) CompositionLocalProvider(LocalContentColor provides color) { icon(value) }
+                    else Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -179,6 +193,9 @@ fun GfgSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
  * A round search field on glass (inside the page, so tinted rather than blurred): [leading] icon, the text,
  * and a [submitIcon] button that runs [onSubmit]. The keyboard's Go key runs [onEnter]: the same, unless the
  * button does something else, such as clearing the text. [whenEmpty] takes the button's place without text.
+ * [quiet] draws the button as a plain icon. With [selectOnFocus], as in a browser's address bar, a tap on the
+ * text selects all of it and the text starts at its beginning again when the field is left. A bar that
+ * stays on the screen can be less than the usual [height]. [display] can draw the text in another way.
  */
 @Composable
 fun SearchPill(
@@ -191,10 +208,19 @@ fun SearchPill(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     whenEmpty: (@Composable () -> Unit)? = null,
+    quiet: Boolean = false,
+    selectOnFocus: Boolean = false,
+    onFocusChange: (Boolean) -> Unit = {},
     onEnter: () -> Unit = onSubmit,
+    height: Dp = 54.dp,
+    display: VisualTransformation = VisualTransformation.None,
 ) {
     val scheme = MaterialTheme.colorScheme
-    GlassSurface(modifier.height(54.dp), shape = GfgShapes.pill, shadow = 6.dp, blurBehind = false) {
+    var edited by remember { mutableStateOf(TextFieldValue(value, TextRange(if (selectOnFocus) 0 else value.length))) }
+    val field = if (edited.text == value) edited else TextFieldValue(value, TextRange(if (selectOnFocus) 0 else value.length))
+    // The tap that gives the field the focus also places the cursor, which would undo the selection.
+    var tapped by remember { mutableStateOf(false) }
+    GlassSurface(modifier.height(height), shape = GfgShapes.pill, shadow = 6.dp, blurBehind = false) {
         Row(Modifier.fillMaxWidth().fillMaxHeight().padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(leading, contentDescription = null, tint = scheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
@@ -204,23 +230,38 @@ fun SearchPill(
                         overflow = TextOverflow.Ellipsis)
                 }
                 BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    value = field,
+                    onValueChange = { next ->
+                        edited = if (tapped && next.text == value) field.copy(selection = TextRange(0, value.length)) else next
+                        tapped = false
+                        if (next.text != value) onValueChange(next.text)
+                    },
                     singleLine = true,
+                    visualTransformation = display,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
                     cursorBrush = SolidColor(scheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { if (value.isNotBlank()) onEnter() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                        if (selectOnFocus) {
+                            tapped = focus.isFocused
+                            edited = TextFieldValue(value, TextRange(0, if (focus.isFocused) value.length else 0))
+                        }
+                        onFocusChange(focus.isFocused)
+                    },
                 )
             }
             val ready = value.isNotBlank()
             if (!ready && whenEmpty != null) whenEmpty() else IconButton(onClick = onSubmit, enabled = ready) {
                 Box(
-                    Modifier.size(40.dp).clip(GfgShapes.pill).background(if (ready) scheme.primary else Color.Transparent),
+                    Modifier.size(40.dp).clip(GfgShapes.pill).background(if (ready && !quiet) scheme.primary else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(submitIcon, contentDescription = submitLabel, tint = if (ready) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.6f))
+                    Icon(submitIcon, contentDescription = submitLabel, tint = when {
+                        !ready -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        quiet -> scheme.onSurfaceVariant
+                        else -> scheme.onPrimary
+                    })
                 }
             }
         }
@@ -250,6 +291,41 @@ fun <T> ChipRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Un
             }
         }
     }
+}
+
+/** A text field in the kit's 16 dp shape, with the accent on focus. */
+@Composable
+fun GfgTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        shape = GfgShapes.field,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+        trailingIcon = trailingIcon,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = scheme.primary,
+            unfocusedBorderColor = scheme.outlineVariant,
+            focusedContainerColor = scheme.surface.copy(alpha = 0.6f),
+            unfocusedContainerColor = scheme.surface.copy(alpha = 0.4f),
+        ),
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 /**

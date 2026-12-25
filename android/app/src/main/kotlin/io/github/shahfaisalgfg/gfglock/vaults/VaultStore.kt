@@ -16,6 +16,7 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
 import io.github.shahfaisalgfg.gfglock.browse.MediaIndex
+import io.github.shahfaisalgfg.gfglock.browse.PictureCache
 import io.github.shahfaisalgfg.gfglock.browse.Storage
 import io.github.shahfaisalgfg.gfglock.format.Argon2id
 import io.github.shahfaisalgfg.gfglock.format.KdfParams
@@ -25,7 +26,6 @@ import io.github.shahfaisalgfg.gfglock.format.vault.VaultException
 import io.github.shahfaisalgfg.gfglock.format.vault.VaultHeader
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,15 +45,34 @@ data class VaultInfo(
     val pendingInbox: Int,
     val autoLockMinutes: Int,
     val lockOnScreenOff: Boolean,
+    val closeFiles: Boolean,
     val biometric: Boolean,
     val inApp: Boolean = false,
     val available: Boolean = true,
 )
 
-/** An unlocked vault and when it was last used. */
+/** A file of an unlocked vault that another app has open. */
+fun interface OpenFile {
+    /** Save what was written and end it: the app can't read or write it any more. */
+    fun close()
+}
+
+/** An unlocked vault, when it was last used, and the pictures made of its files. */
 class OpenVault(val vault: UnlockedVault) {
-    /** Files open through the Files app; an idle vault waits for them before it locks, as on the desktop. */
-    val handles = AtomicInteger(0)
+    val pictures = PictureCache()
+
+    /** Files open in other apps; an idle vault waits for them before it locks, unless it closes them. */
+    val files: MutableSet<OpenFile> = ConcurrentHashMap.newKeySet()
+
+    /** Set once the vault locks and closes its files: one that opens meanwhile is closed as well. */
+    @Volatile
+    var closing = false
+        private set
+
+    fun closeFiles() {
+        closing = true
+        files.toList().forEach(OpenFile::close)
+    }
 
     @Volatile
     var lastActivity: Long = System.currentTimeMillis()
@@ -88,6 +107,7 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
         var name: String,
         var autoLockMinutes: Int = DEFAULT_AUTO_LOCK,
         var lockOnScreenOff: Boolean = true,
+        var closeFiles: Boolean = false,
         var biometric: Boolean = false,
         var generation: Long = 0,
     )
@@ -101,7 +121,7 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
                 val item = array.getJSONObject(i)
                 Record(item.getString("vault_id"), item.getString("folder"), item.getString("name"),
                     item.optInt("auto_lock_minutes", DEFAULT_AUTO_LOCK), item.optBoolean("lock_on_screen_off", true),
-                    item.optBoolean("biometric", false), item.optLong("generation", 0))
+                    item.optBoolean("close_files", false), item.optBoolean("biometric", false), item.optLong("generation", 0))
             }
         }.getOrDefault(mutableListOf())
     }
@@ -112,7 +132,7 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
         records.forEach {
             array.put(JSONObject().put("vault_id", it.id).put("folder", it.folder).put("name", it.name)
                 .put("auto_lock_minutes", it.autoLockMinutes).put("lock_on_screen_off", it.lockOnScreenOff)
-                .put("biometric", it.biometric).put("generation", it.generation))
+                .put("close_files", it.closeFiles).put("biometric", it.biometric).put("generation", it.generation))
         }
         val temp = File(listFile.path + ".tmp")
         temp.writeText(JSONObject().put("vaults", array).toString(1))
@@ -166,7 +186,7 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
             val folder = folderOf(record)
             val vault = runCatching { Vault.open(folder) }.getOrNull()
             VaultInfo(record.id, folder, record.name, vault?.takesLockedFiles == true, open.containsKey(record.id), vault?.pendingInbox() ?: 0,
-                record.autoLockMinutes, record.lockOnScreenOff, record.biometric,
+                record.autoLockMinutes, record.lockOnScreenOff, record.closeFiles, record.biometric,
                 inApp = VaultLocation.isInApp(context, folder), available = vault != null)
         }
     }
@@ -180,8 +200,11 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
 
     fun info(id: String): VaultInfo? = vaults.value.firstOrNull { it.id == id }
 
-    /** The unlocked vault with this id, marked as used now. */
-    fun opened(id: String): OpenVault? = open[id]?.also { it.touch() }
+    /** The unlocked vault with this id, marked as used now. One past its idle time locks instead, however late the timer is. */
+    fun opened(id: String): OpenVault? {
+        lockIdle()
+        return open[id]?.also { it.touch() }
+    }
 
     /** Every unlocked vault. */
     fun openVaults(): Map<String, OpenVault> = open.toMap()
@@ -253,9 +276,13 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
         return warning
     }
 
-    /** Lock one vault: save its list of files and forget its keys. */
+    /**
+     * Lock one vault: save its list of files and forget its keys. A file another app has open can be read
+     * until that app closes it, unless the vault closes them.
+     */
     fun lock(id: String) {
         val vault = open.remove(id) ?: return
+        if (info(id)?.closeFiles == true) vault.closeFiles()
         val generation = runCatching {
             vault.vault.close()
             vault.vault.index.generation
@@ -267,11 +294,13 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
     fun lockAll() = open.keys.toList().forEach(::lock)
 
     /** Lock vaults idle past their time; called every few seconds while any is unlocked. */
-    fun lockIdle(now: Long = System.currentTimeMillis()) {
-        for ((id, vault) in open) {
-            val minutes = info(id)?.autoLockMinutes ?: DEFAULT_AUTO_LOCK
-            if (minutes > 0 && vault.handles.get() == 0 && now - vault.lastActivity >= minutes * 60_000L) lock(id)
-        }
+    fun lockIdle(now: Long = System.currentTimeMillis()) = lockTimes().filterValues { it != null && it <= now }.keys.forEach(::lock)
+
+    /** When each unlocked vault locks by itself if it isn't used again; null for one that won't (auto-lock is off, or a file is open). */
+    fun lockTimes(): Map<String, Long?> = open.mapValues { (id, vault) ->
+        val info = info(id)
+        val minutes = info?.autoLockMinutes ?: DEFAULT_AUTO_LOCK
+        if (minutes > 0 && (vault.files.isEmpty() || info?.closeFiles == true)) vault.lastActivity + minutes * 60_000L else null
     }
 
     /** The screen went off: lock every vault that locks then. */
@@ -282,6 +311,8 @@ class VaultStore(private val context: Context, val argon2: Argon2id) {
     fun setAutoLock(id: String, minutes: Int) = update(id) { it.autoLockMinutes = minutes }
 
     fun setLockOnScreenOff(id: String, on: Boolean) = update(id) { it.lockOnScreenOff = on }
+
+    fun setCloseFiles(id: String, on: Boolean) = update(id) { it.closeFiles = on }
 
     fun setBiometric(id: String, on: Boolean) = update(id) { it.biometric = on }
 

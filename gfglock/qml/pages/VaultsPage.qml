@@ -747,6 +747,7 @@ Item {
         function openFor(vault) {
             modeCombo.value = vault.ownMode
             lockCombo.value = vault.ownMinutes
+            closeFilesSwitch.checked = vault.closeFiles
             settingsDialog.open()
         }
         title: "Opening and auto-lock for " + page._vaultName
@@ -777,6 +778,16 @@ Item {
                     accessibleName: "Auto-lock"
                     model: [{ label: "As Preferences say", code: -1 }].concat(vaultsController.autoLockOptions)
                     onActivated: vaultsController.setAutoLock(page._vaultId, currentValue)
+                }
+            }
+            FormRow {
+                Layout.fillWidth: true
+                label: "Close open files when locking"
+                hint: "Unsaved changes are lost. For vaults opened as a drive."
+                AppSwitch {
+                    id: closeFilesSwitch
+                    accessibleName: "Close open files when locking"
+                    onToggled: vaultsController.setCloseFiles(page._vaultId, checked)
                 }
             }
             Text {

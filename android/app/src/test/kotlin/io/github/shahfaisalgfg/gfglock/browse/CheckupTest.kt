@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 class CheckupTest {
     private fun vault(id: String, autoLock: Int = 5, biometric: Boolean = false) =
         VaultInfo(id, File(id), "Vault $id", takesLockedFiles = false, open = false, pendingInbox = 0, autoLockMinutes = autoLock,
-            lockOnScreenOff = true, biometric = biometric)
+            lockOnScreenOff = true, closeFiles = false, biometric = biometric)
 
     @Test
     fun `each line names the vaults that need attention`() {
