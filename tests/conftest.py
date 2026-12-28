@@ -1,4 +1,5 @@
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from gfglock.core.format_v2 import KdfParams, KeyRing
 from gfglock.utils import paths, settings
@@ -15,6 +16,12 @@ def isolated_data(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(paths, "_data_dir", str(folder))
     monkeypatch.setattr(settings, "_read_error", False)  # a damaged file in one test must not flag the next
     return folder
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    """The suite's one QApplication."""
+    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture(scope="session")

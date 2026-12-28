@@ -63,7 +63,7 @@ class ThemeDefaults:
     DEFAULT_THEME = "system"
     SUPPORTED_THEMES = ["system", "light", "dark"]
     OPTIONS = [
-        ("System (follow Windows)", "system"),
+        ("System default", "system"),
         ("Light", "light"),
         ("Dark", "dark"),
     ]
@@ -150,17 +150,20 @@ class NotificationDefaults:
 
 
 class VaultDefaults:
-    """Default vault preferences (Preferences > Vaults); a vault's own menu can override the first two."""
+    """Default vault preferences (Preferences > Vaults); a vault's own menu can override the first one."""
 
-    # "drive" opens a vault as a drive in File Explorer (needs WinFsp); "copies" opens each file as a
-    # temporary decrypted copy.
-    OPEN_MODES = ("drive", "copies")
-    OPEN_MODE = "drive"
     # Minutes without any reading or writing before an open vault locks; 0 never locks on its own.
     AUTO_LOCK_CHOICES = (5, 15, 30, 60, 120, 0)
     AUTO_LOCK_MINUTES = 60
     LOCK_ON_SESSION = True  # lock every vault when Windows locks, sleeps, or signs out
     DRIVE_LETTER = "V"  # the letter to try first; the next free one is used when it is taken
+    REMOVE_ORIGINALS = True  # files added in the app go to the Recycle Bin once they are in the vault
+    LIST_GRID = False  # the vaults show as a grid of cards instead of a list
+    # How an open vault's files are listed.
+    SORTS = ("name", "date", "size")
+    SORT = "name"
+    GRID = False
+    SHOW_HIDDEN = False
 
 
 def get_default_settings() -> Dict[str, Any]:
@@ -191,10 +194,14 @@ def get_default_settings() -> Dict[str, Any]:
             "allow_metered_updates": UpdateDefaults.ALLOW_METERED,
         },
         "vaults": {
-            "open_mode": VaultDefaults.OPEN_MODE,
             "auto_lock_minutes": VaultDefaults.AUTO_LOCK_MINUTES,
             "lock_on_session": VaultDefaults.LOCK_ON_SESSION,
             "drive_letter": VaultDefaults.DRIVE_LETTER,
+            "remove_originals": VaultDefaults.REMOVE_ORIGINALS,
+            "list_grid": VaultDefaults.LIST_GRID,
+            "sort": VaultDefaults.SORT,
+            "grid": VaultDefaults.GRID,
+            "show_hidden": VaultDefaults.SHOW_HIDDEN,
         },
         # The installer's connection choices as this user's settings last applied them
         # ("UpdateChecks=1"); see utils/install_choices.py.

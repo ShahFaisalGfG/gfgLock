@@ -150,8 +150,8 @@ _ALLOWED: Dict[str, Callable[[Any], bool]] = {
     "read_size": lambda value: value in _READ_SIZES,
     "cpu_threads": lambda value: 1 <= value <= (os.cpu_count() or 1),
     "output_dir": lambda value: value == "" or os.path.isabs(value),
-    "open_mode": lambda value: value in VaultDefaults.OPEN_MODES,
     "auto_lock_minutes": lambda value: value in VaultDefaults.AUTO_LOCK_CHOICES,
+    "sort": lambda value: value in VaultDefaults.SORTS,
     "drive_letter": lambda value: len(value) == 1 and "D" <= value.upper() <= "Z",
 }
 

@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.HeroCard
@@ -94,24 +96,24 @@ fun SecureWhileShown(window: Window?) {
 @Composable
 fun SecurePill(modifier: Modifier = Modifier, onHero: Boolean = false) {
     val color = if (onHero) Status.protectedOnHero else Status.protected
-    StatusPill(stringResource(R.string.screenshots_blocked), R.drawable.ic_shield, color, modifier)
+    StatusPill(stringResource(R.string.screenshots_blocked), GfgIcons.Shield, color, modifier)
 }
 
 /** The cipher a file or vault is sealed with, as a chip: "AES-256-GCM · Argon2id". */
 @Composable
 fun CipherChip(algorithm: Algorithm, modifier: Modifier = Modifier, onHero: Boolean = false) {
     val name = stringResource(if (algorithm == Algorithm.CHACHA) R.string.cipher_chacha else R.string.cipher_gcm)
-    StatusPill(name, R.drawable.ic_lock, if (onHero) Status.protectedOnHero else Status.protected, modifier, mono = true)
+    StatusPill(name, GfgIcons.Lock, if (onHero) Status.protectedOnHero else Status.protected, modifier, mono = true)
 }
 
 @Composable
-private fun StatusPill(text: String, iconId: Int, color: Color, modifier: Modifier, mono: Boolean = false) {
+private fun StatusPill(text: String, icon: ImageVector, color: Color, modifier: Modifier, mono: Boolean = false) {
     Row(
         modifier.clip(GfgShapes.pill).background(color.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon(iconId), contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = color, fontFamily = if (mono) FontFamily.Monospace else null)
     }
 }
@@ -242,7 +244,7 @@ fun SecurityHero(
                     drawArc(ring, -90f, 360f, false, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke),
                         style = Stroke(stroke, cap = StrokeCap.Round))
                 }
-                Icon(icon(if (locked) R.drawable.ic_shield else R.drawable.ic_lock_open), contentDescription = null,
+                Icon(if (locked) GfgIcons.Shield else GfgIcons.LockOpen, contentDescription = null,
                     tint = GfgTheme.colors.onHero, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(14.dp))
@@ -271,7 +273,7 @@ fun SecurityHero(
         }
         if (!locked) {
             Spacer(Modifier.height(8.dp))
-            PillButton(stringResource(R.string.lock_now), onLockAll, kind = PillKind.OnHero, icon = icon(R.drawable.ic_lock))
+            PillButton(stringResource(R.string.lock_now), onLockAll, kind = PillKind.OnHero, icon = GfgIcons.Lock)
         }
     }
 }
@@ -302,7 +304,7 @@ private fun CheckRow(check: Check, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon(if (check.ok) R.drawable.ic_check_circle else R.drawable.ic_warning), contentDescription = null, tint = color,
+        Icon(if (check.ok) icon(R.drawable.ic_check_circle) else GfgIcons.Warning, contentDescription = null, tint = color,
             modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)

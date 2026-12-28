@@ -56,6 +56,42 @@ public object FileNames {
         return name
     }
 
+    /**
+     * The stored file name, changed where the phone can't have it or it isn't safe: "a:b.txt" from
+     * Linux becomes "a_b.txt". Always a name [safeOriginalName] accepts.
+     */
+    public fun restoredName(raw: ByteArray): String {
+        safeOriginalName(raw)?.let { return it }
+        val shown = buildString {
+            for (cp in String(raw, Charsets.UTF_8).codePoints()) {
+                if (cp < 32 || isHiddenFormat(cp)) append('_') else appendCodePoint(cp)
+            }
+        }
+        var (stem, ext) = splitExtension(cleanName(shown))
+        if (ext.lowercase(Locale.ROOT) == TEMP_SUFFIX) ext += "_"
+        while (stem.isNotEmpty() && stem.length + ext.length > MAX_NAME_LENGTH) {
+            if (stem.codePointCount(0, stem.length) > 1) {
+                stem = stem.substring(0, stem.offsetByCodePoints(stem.length, -1))
+            } else {
+                stem = ext
+                ext = ""
+            }
+        }
+        val name = cleanName(stem + ext)
+        return if (safeOriginalName(name.encodeToByteArray()) == name) name else "Restored file"
+    }
+
+    /** "a:b." made "a_b", and "NUL.txt" "NUL_.txt". */
+    private fun cleanName(raw: String): String {
+        val name = raw.map { if (it in INVALID_NAME_CHARS) '_' else it }.joinToString("").trimEnd(' ', '.')
+        val device = name.substringBefore('.').trimEnd(' ')
+        return if (device.uppercase(Locale.ROOT) in RESERVED_NAMES) {
+            device + "_" + name.substring(name.substringBefore('.').length)
+        } else {
+            name
+        }
+    }
+
     /** True when an encrypted file's own name matches the name stored inside it (a CFB file decrypted in place). */
     public fun isOwnName(encryptedName: String, storedName: String): Boolean =
         splitExtension(encryptedName).first.lowercase(Locale.ROOT) == storedName.lowercase(Locale.ROOT)

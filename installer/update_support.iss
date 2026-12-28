@@ -6,12 +6,19 @@
 ; app's mutexes, records how this copy was installed, and starts the
 ; new version again when asked. Shared by gfgLock, gfgShield, and
 ; CC-Gen-Ultimate: keep the copies identical. Needs AppMutexes and
-; MyAppExeName; UpdateRelaunchFlags may be defined first.
+; MyAppExeName; UpdateRelaunchFlags, UpdateRelaunchFile, and
+; UpdateRelaunchParams may be defined first.
 ; =======================================================
 
 #ifndef UpdateRelaunchFlags
   ; The app restarts as the user who started Setup, not elevated like an all-users Setup.
   #define UpdateRelaunchFlags "runasoriginaluser"
+#endif
+#ifndef UpdateRelaunchFile
+  #define UpdateRelaunchFile "{app}\" + MyAppExeName
+#endif
+#ifndef UpdateRelaunchParams
+  #define UpdateRelaunchParams ""
 #endif
 
 [INI]
@@ -22,7 +29,7 @@ Filename: "{app}\install.ini"; Section: "install"; Key: "kind"; String: "{code:U
 Type: files; Name: "{app}\install.ini"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Flags: nowait {#UpdateRelaunchFlags}; Check: ShouldRelaunch
+Filename: "{#UpdateRelaunchFile}"; Parameters: "{#UpdateRelaunchParams}"; Flags: nowait {#UpdateRelaunchFlags}; Check: ShouldRelaunch
 
 [Code]
 const

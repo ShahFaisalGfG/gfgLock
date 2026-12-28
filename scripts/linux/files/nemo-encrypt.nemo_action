@@ -1,0 +1,7 @@
+[Nemo Action]
+Name=Encrypt with gfgLock
+Comment=Encrypt the selected files and folders with gfgLock
+Exec=/opt/gfgLock/gfgLock encrypt %F
+Icon-Name=gfglock
+Selection=NotNone
+Extensions=any;

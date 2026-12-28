@@ -37,7 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -50,6 +50,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +94,10 @@ import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.star
 import androidx.graphics.shapes.toPath
 import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 
 // The loader's shapes, each in the unit square: a circle, an eight-lobed cookie, and a six-petal flower.
 private val LOADER_SHAPES: List<RoundedPolygon> by lazy {
@@ -259,8 +265,8 @@ private fun IllustrationArt(kind: Illustration, modifier: Modifier) {
                 drawRoundRect(card.copy(alpha = 0.7f), Offset(w * 0.30f, w * 0.20f), Size(w * 0.44f, w * 0.50f), CornerRadius(w * 0.07f))
                 drawRoundRect(card, Offset(w * 0.24f, w * 0.28f + lift), Size(w * 0.44f, w * 0.50f), CornerRadius(w * 0.07f))
                 drawCircle(ink, w * 0.07f, Offset(w * 0.40f, w * 0.60f + lift))
-                drawRect(ink, Offset(w * 0.455f, w * 0.38f + lift), Size(w * 0.03f, w * 0.23f))
-                drawRect(ink, Offset(w * 0.455f, w * 0.38f + lift), Size(w * 0.12f, w * 0.035f))
+                drawLine(ink, Offset(w * 0.47f, w * 0.40f + lift), Offset(w * 0.47f, w * 0.60f + lift), w * 0.035f, StrokeCap.Round)
+                drawLine(ink, Offset(w * 0.47f, w * 0.40f + lift), Offset(w * 0.56f, w * 0.43f + lift), w * 0.035f, StrokeCap.Round)
             }
             Illustration.Search -> {
                 drawCircle(card, w * 0.20f, Offset(w * 0.44f, w * 0.42f + lift))
@@ -327,6 +333,29 @@ private object KeepUpwardFling : NestedScrollConnection {
 }
 
 /**
+ * Brings the sheet up to the height its content has now. Content that grows while the sheet is still coming up
+ * would leave it stopped at its first height, with the buttons at its foot out of sight. A second show() during
+ * the first can send the sheet back down, so each waits until the sheet stands still.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun SheetState.bringUp() = coroutineScope {
+    do {
+        var place = Float.NaN
+        var still = 0
+        while (still < STILL_FRAMES) {
+            withFrameNanos { }
+            val now = runCatching { requireOffset() }.getOrDefault(Float.NaN)
+            still = if (now == place) still + 1 else 0
+            place = now
+        }
+        // In a job of its own: a finger holding the sheet cancels it, and letting go settles the sheet.
+        launch { show() }.join()
+    } while (!isVisible)
+}
+
+private const val STILL_FRAMES = 5
+
+/**
  * A bottom sheet on glass: the [artwork] (blurred, or its colour) or the aurora behind the content,
  * a drag handle, and 28 dp top corners. What is behind the sheet blurs where the phone allows it, unless
  * the sheet opens over another app ([overApp]), which stays in view.
@@ -336,9 +365,7 @@ private object KeepUpwardFling : NestedScrollConnection {
 fun GlassSheet(onDismiss: () -> Unit, artwork: ImageBitmap? = null, overApp: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var height by remember { mutableIntStateOf(0) }
-    // Content that grows while the sheet is still coming up would leave it stopped at its first height,
-    // with the buttons at its foot out of sight: bring it up to the height it has now.
-    LaunchedEffect(height) { if (height > 0 && !(sheet.isVisible && sheet.targetValue == SheetValue.Hidden)) sheet.show() }
+    LaunchedEffect(sheet) { snapshotFlow { height }.filter { it > 0 }.collectLatest { sheet.bringUp() } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // A fast flick springs the sheet past its resting place, which would lift it off the screen's foot.

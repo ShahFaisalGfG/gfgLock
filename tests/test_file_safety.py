@@ -12,6 +12,7 @@ import pytest
 from cryptography.hazmat.decrepit.ciphers.modes import CFB
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 
+from gfglock import system
 from gfglock.core import file_ops, format_v2, native_bridge, py_cipher
 from gfglock.core.format_v2 import KeyRing
 from tests.v1_writer import HEADER_SIZES, v1_bytes, v1_key
@@ -105,7 +106,8 @@ class TestNoCollisions:
 class TestStoredNames:
     """The name inside an encrypted file never reaches outside its folder, a device, or a stream."""
 
-    @pytest.mark.parametrize("evil", ["..\\x.txt", "NUL.txt", "a.t:xyz", "c:\\x.tx"])
+    @pytest.mark.parametrize("evil", ["..\\x.txt", "NUL.txt", "a.t:xyz", "c:\\x.tx"] if system.ON_WINDOWS else
+                             ["../x.txt", "/etc/x.t", "a\nb.txt"])
     def test_v1_name_cannot_escape_or_hit_devices(self, backend, tmp_path, password, evil):
         folder = tmp_path / "inbox"
         folder.mkdir()
@@ -118,18 +120,22 @@ class TestStoredNames:
         assert sorted(os.listdir(folder)) == ["abc.txt.gfglck"]
         assert sorted(os.listdir(tmp_path)) == ["inbox"]
 
-    def test_v1_authenticated_name_is_checked_too(self, backend, tmp_path, password):
+    def test_v1_authenticated_name_is_made_safe(self, backend, tmp_path, password):
         encrypted = tmp_path / "abc.txt.gfglock"
         encrypted.write_bytes(v1_bytes("gcm", _v1_key(password), V1_SALT, bytes(12), b"CON.txt", b"payload"))
 
         result = file_ops.decrypt_file(str(encrypted), KeyRing(password))
 
-        assert result.outcome == "failed" and "isn't a safe Windows file name" in result.reason
-        assert sorted(os.listdir(tmp_path)) == ["abc.txt.gfglock"]
+        assert result.outcome == "done"
+        assert sorted(os.listdir(tmp_path)) == ["CON_.txt" if system.ON_WINDOWS else "CON.txt"]
 
-    @pytest.mark.parametrize("evil", ["..\\x.txt", "CONIN$", "COM¹.log", "invoice\u202efdp.exe"])
-    def test_v2_name_cannot_escape_or_disguise(self, backend, tmp_path, keys, evil):
-        """A v2 name is authenticated, but whoever made the file chose it, so it is checked too."""
+    @pytest.mark.parametrize("evil, windows, linux", [
+        ("../x.txt", ".._x.txt", ".._x.txt"), ("..\\x.txt", ".._x.txt", "..\\x.txt"),
+        ("CONIN$", "CONIN$_", "CONIN$"), ("COM¹.log", "COM¹_.log", "COM¹.log"),
+        ("invoice\u202efdp.exe", "invoice_fdp.exe", "invoice_fdp.exe"),
+    ])
+    def test_v2_name_cannot_escape_or_disguise(self, backend, tmp_path, keys, evil, windows, linux):
+        """A v2 name is authenticated, but whoever made the file chose it, so it is made safe too."""
         source, encrypted = tmp_path / "in", tmp_path / "abc.gfglock"
         source.write_bytes(b"payload")
         header, key = keys.new_header("gcm")
@@ -140,8 +146,8 @@ class TestStoredNames:
 
         result = file_ops.decrypt_file(str(encrypted), keys)
 
-        assert result.outcome == "failed" and "isn't a safe Windows file name" in result.reason
-        assert sorted(os.listdir(tmp_path)) == ["abc.gfglock"]
+        assert result.outcome == "done", result.reason
+        assert sorted(os.listdir(tmp_path)) == [windows if system.ON_WINDOWS else linux]
 
 
 class TestLegacyCfb:
@@ -243,8 +249,9 @@ class TestNames:
         assert (tmp_path / "résumé - ü 文件.txt").read_bytes() == b"cv"
 
     def test_name_too_long_for_the_extension_is_refused(self, backend, tmp_path, keys):
-        """The limit is 255 UTF-16 units: 122 emoji are 244 units though only 122 characters."""
-        name = "😀" * 122 + ".txt"  # 248 units: room for ".gfgcha" (255) but not ".gfglock" (256)
+        """The limit is 255 UTF-16 units on Windows and 255 bytes on Linux, not characters."""
+        # 248 units, or bytes: room for ".gfgcha" (255) but not ".gfglock" (256)
+        name = "😀" * (122 if system.ON_WINDOWS else 61) + ".txt"
         source = _write(tmp_path / name, b"data")
 
         refused = file_ops.encrypt_file(source, keys, "gcm")
@@ -267,7 +274,7 @@ class TestNames:
 class TestSafeOriginalName:
     @pytest.mark.parametrize("name", [
         "report.docx", "My File (1).tar.gz", "ünïcødé.txt", ".hidden", "a", "COM10.txt", "CONSOLE.log",
-        "a" * 255, "😀" * 127 + "a",
+        "a" * 255, "😀" * (127 if system.ON_WINDOWS else 63) + "a",
         "می‌خواهم.txt",  # Persian with a zero-width non-joiner
         "\U0001f469‍\U0001f4bb notes.txt",  # emoji joined by a zero-width joiner
     ])
@@ -275,16 +282,26 @@ class TestSafeOriginalName:
         assert file_ops.safe_original_name(name.encode()) == name
 
     @pytest.mark.parametrize("raw", [
-        b"", b".", b"..", b"..\\evil.exe", b"sub/evil", b"C:\\Windows\\x", b"file.txt:stream",
-        b"NUL", b"nul.txt", b"COM1", b"lpt9.log", b"trailing.", b"trailing ", b"tab\there",
-        b"\xff\xfe broken utf8", b"x" * 256,
-        b"CONIN$", b"conout$.txt", b"CLOCK$", "COM¹".encode(), "lpt³.log".encode(), "Com² .txt".encode(),
+        b"", b".", b"..", b"sub/evil", b"../evil", b"tab\there", b"\xff\xfe broken utf8", b"x" * 256,
+        *([b"..\\evil.exe", b"C:\\Windows\\x", b"file.txt:stream", b"NUL", b"nul.txt", b"COM1", b"lpt9.log",
+           b"trailing.", b"trailing ", b"CONIN$", b"conout$.txt", b"CLOCK$", "COM¹".encode(), "lpt³.log".encode(),
+           "Com² .txt".encode()] if system.ON_WINDOWS else []),
         "invoice\u202efdp.exe".encode(), "zero\u200bwidth.txt".encode(), "\ufeffbom.txt".encode(),
         b".0123456789abcdef.gfgpart", b"left.GFGPART",
         ("😀" * 128).encode(),
     ])
     def test_rejects_unsafe_names(self, raw):
         assert file_ops.safe_original_name(raw) is None
+        name = file_ops.restored_name(raw)
+        assert file_ops.safe_original_name(name.encode()) == name  # and it is restored under a name that is safe
+
+    @pytest.mark.skipif(not system.ON_WINDOWS, reason="Windows' names")
+    @pytest.mark.parametrize("raw, name", [
+        (b"a:b?.txt", "a_b_.txt"), (b"nul.tar.gz", "nul_.tar.gz"), (b"trailing. ", "trailing"), (b"...", "Restored file"),
+        (b"x" * 300 + b".txt", "x" * 251 + ".txt"), (b"left.gfgpart", "left.gfgpart_"), (b"", "Restored file"),
+    ])
+    def test_a_name_of_another_system_stays_recognizable(self, raw, name):
+        assert file_ops.restored_name(raw) == name
 
 
 class TestOutcomes:
@@ -439,6 +456,7 @@ class TestStaleTemps:
         assert file_ops.remove_stale_temps([str(tmp_path)]) == 2
         assert sorted(os.listdir(tmp_path)) == sorted(kept + [".fedcba9876543210.gfgpart"])
 
+    @pytest.mark.skipif(not system.ON_WINDOWS, reason="Linux deletes a file that is open")
     def test_file_still_open_is_left_alone(self, tmp_path):
         busy = tmp_path / ".00000000000000aa.gfgpart"
         busy.write_bytes(b"being written")

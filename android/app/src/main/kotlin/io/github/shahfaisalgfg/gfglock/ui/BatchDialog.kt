@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GlassDialog
 import com.gfgroyal.kit.PillButton
@@ -176,7 +177,7 @@ private fun Problem(result: FileResult) {
     val failed = result.outcome == Outcome.FAILED
     val tint = if (failed) MaterialTheme.colorScheme.error else quiet()
     Row {
-        Icon(icon(if (failed) R.drawable.ic_error else R.drawable.ic_info), contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Icon(if (failed) GfgIcons.Error else GfgIcons.Info, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(20.dp))
         Spacer(Modifier.width(12.dp))
         Column {
             Text(result.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)

@@ -1,20 +1,27 @@
 """Vaults: keys and the recovery key, the blob layout and its padding, file versions, the folder tree,
 the two kinds of vault and the inbox, and tampering."""
 
+import contextlib
+import errno
 import json
 import random
+import secrets
+import struct
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from gfglock.core.format_v2 import KdfParams
+from gfglock.core.vault import blob as blob_module
 from gfglock.core.vault import keys
+from gfglock.core.vault import undo as undo_module
+from gfglock.core.vault import vault as vault_module
 from gfglock.core.vault.blob import (CHUNK_SIZE, HEADER_SIZE, MIN_PADDED, STORED_CHUNK, Blob, BlobError, BlobMeta,
                                      blob_path, padded_length, stored_size)
 from gfglock.core.vault.index import VaultPathError, clean_path
 from gfglock.core.vault.keys import VaultKeyError
-from gfglock.core.vault.vault import VAULT_FILE, Vault, VaultError
+from gfglock.core.vault.vault import HEADER_COPY, VAULT_FILE, Vault, VaultError
 
 FAST = KdfParams(memory_kib=64, iterations=1, lanes=1)
 
@@ -40,6 +47,53 @@ def sample(tmp_path: Path, name: str, size: int, seed: int = 1) -> Path:
     path = tmp_path / name
     path.write_bytes(random.Random(seed).randbytes(size))
     return path
+
+
+# ── Power cuts and full disks ─────────────────────────────────────────
+
+class _PowerCut(Exception):
+    """Stands for the PC losing power in the middle of a write."""
+
+
+class _CutHandle:
+    """A file that takes only so many more bytes, then loses power with part of the write on the disk."""
+
+    def __init__(self, handle, budget: list[int]) -> None:
+        self._handle, self._budget = handle, budget
+
+    def write(self, data: bytes) -> int:
+        part = bytes(data[:self._budget[0]])
+        if len(part) < len(data) <= 512:
+            part = b""  # a disk writes a sector whole or not at all
+        self._handle.write(part)
+        self._handle.flush()
+        self._budget[0] -= len(part)
+        if len(part) < len(data):
+            raise _PowerCut
+        return len(data)
+
+    def __getattr__(self, name: str):
+        return getattr(self._handle, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._handle.close()
+
+
+class _FullDisk(_CutHandle):
+    """A file on a disk with only so many bytes left; what is already there can still be overwritten."""
+
+    def write(self, data: bytes) -> int:
+        here = self._handle.tell()
+        room = max(0, self._handle.seek(0, 2) - here)
+        self._handle.seek(here)
+        part = bytes(data[:room + self._budget[0]])
+        if not part:
+            raise OSError(errno.ENOSPC, "no space left")
+        self._budget[0] -= max(0, len(part) - room)
+        return self._handle.write(part)
 
 
 # ── Recovery key ──────────────────────────────────────────────────────
@@ -108,6 +162,77 @@ def test_a_locked_vault_doesnt_show_its_name(vault) -> None:
     assert Vault.open(unlocked.folder).unlock("correct horse").name == "Personal"
 
 
+def test_a_lost_or_damaged_header_comes_back_from_its_copy(vault) -> None:
+    unlocked, _recovery = vault
+    unlocked.close()
+    header = unlocked.folder / VAULT_FILE
+    whole = header.read_bytes()
+    for damage in (header.unlink, lambda: header.write_bytes(bytes(len(whole)))):
+        damage()
+        Vault.open(unlocked.folder).unlock("correct horse").close()
+        assert header.read_bytes() == whole
+
+
+def test_an_old_password_doesnt_live_on_in_the_headers_copy(vault) -> None:
+    unlocked, _recovery = vault
+    copy = unlocked.folder / HEADER_COPY
+    old = copy.read_bytes()
+    unlocked.change_password("new password")
+    copy.write_bytes(old)  # power went between the header and its copy
+    unlocked.close()
+    Vault.open(unlocked.folder).unlock("new password").close()
+    (unlocked.folder / VAULT_FILE).unlink()
+    with pytest.raises(VaultError, match="wrong password"):
+        Vault.open(unlocked.folder).unlock("correct horse")
+
+
+def test_a_vault_open_elsewhere_can_be_read_without_changing_anything(vault, tmp_path) -> None:
+    unlocked, _recovery = vault
+    source = sample(tmp_path, "a.bin", CHUNK_SIZE * 2)
+    unlocked.add_file(source, "a.bin")
+    with unlocked.open_file("a.bin", writable=True) as blob:
+        blob.write(10, b"half saved")  # the undo file is in use
+        with open(unlocked.folder / "index.gfgvi.journal", "ab") as journal:
+            journal.write(b"\0\0")  # a record on its way
+        before = {p: p.read_bytes() for p in unlocked.folder.rglob("*") if p.is_file()}
+        reader = Vault.open(unlocked.folder).unlock("correct horse", reading=True)
+        assert [e.path for e in reader.index.files()] == ["a.bin"]
+        with pytest.raises(VaultPathError):
+            reader.make_folder("New")
+        reader.close()
+        assert {p: p.read_bytes() for p in unlocked.folder.rglob("*") if p.is_file()} == before
+
+
+def test_a_damaged_index_keeps_the_files_added_since_the_one_before(vault, tmp_path) -> None:
+    unlocked, _recovery = vault
+    unlocked.add_file(sample(tmp_path, "gone.txt", 10), "gone.txt")
+    unlocked.add_file(sample(tmp_path, "old.txt", 20), "old.txt")
+    unlocked.index.save()
+    unlocked.remove("gone.txt")
+    unlocked.add_file(sample(tmp_path, "new.txt", 30), "Trips/new.txt")
+    unlocked.close()
+    index = unlocked.folder / "index.gfgvi"
+    index.write_bytes(bytes(index.stat().st_size))
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    assert sorted(e.path for e in again.index.files()) == ["Trips/new.txt", "old.txt"]
+    again.close()
+
+
+def test_repair_keeps_a_file_whose_details_are_damaged(vault, tmp_path) -> None:
+    unlocked, _recovery = vault
+    source = sample(tmp_path, "a.bin", 3000)
+    entry = unlocked.add_file(source, "a.bin")
+    path = blob_path(unlocked.folder, bytes.fromhex(entry.file_id))
+    raw = bytearray(path.read_bytes())
+    raw[1000] ^= 1  # in the metadata
+    path.write_bytes(raw)
+    assert unlocked.repair() == (1, 0)
+    found = unlocked.index.files()[0]
+    assert found.path == f"Recovered/{entry.file_id[:8]}"
+    with unlocked.open_file(found.path) as blob:
+        assert blob.read(0, blob.size) == source.read_bytes()
+
+
 def test_a_vault_from_an_early_test_version_is_refused_plainly(vault) -> None:
     unlocked, _recovery = vault
     path = unlocked.folder / VAULT_FILE
@@ -128,16 +253,23 @@ def test_a_folder_without_a_header_isnt_a_vault(tmp_path) -> None:
 
 # ── Blobs ─────────────────────────────────────────────────────────────
 
-def test_random_writes_reads_and_truncations_match_a_plain_buffer(tmp_path) -> None:
+@pytest.mark.parametrize("gathers", [False, True])
+def test_random_writes_reads_and_truncations_match_a_plain_buffer(tmp_path, gathers) -> None:
     master = keys.new_key()
     path = tmp_path / "blob"
     model = bytearray()
     rng = random.Random(7)
     with Blob.create(path, master, BlobMeta("a.bin", 0, 0)) as blob:
-        for _ in range(120):
+        if gathers:
+            blob.gather_writes()
+        offset = 0
+        for step in range(240 if gathers else 120):
             action = rng.random()
-            if action < 0.6:
-                offset = rng.randrange(0, len(model) + CHUNK_SIZE * 2)
+            if action < 0.8 if gathers else action < 0.6:
+                if action < 0.5 and gathers and offset <= len(model):
+                    offset = min(offset + 100, len(model))  # goes on near where the last write ended
+                else:
+                    offset = rng.randrange(0, len(model) + CHUNK_SIZE * 2)
                 data = rng.randbytes(rng.choice([1, 100, CHUNK_SIZE - 1, CHUNK_SIZE, CHUNK_SIZE + 3, 3 * CHUNK_SIZE]))
                 blob.write(offset, data)
                 if offset > len(model):
@@ -148,6 +280,10 @@ def test_random_writes_reads_and_truncations_match_a_plain_buffer(tmp_path) -> N
                 blob.truncate(size)
                 model = model[:size] + bytearray(max(0, size - len(model)))
             assert blob.size == len(model)
+            if step % 7 == 0:
+                blob.flush()
+            around = max(0, offset - 50)
+            assert blob.read(around, 200) == bytes(model[around:around + 200])
         assert blob.read(0, len(model) + 10) == bytes(model)
     with Blob.open(path, master) as again:
         assert again.size == len(model)
@@ -265,6 +401,23 @@ def test_changes_since_the_last_save_come_back_from_the_journal(vault, tmp_path)
     reopened.close()
 
 
+def test_changes_after_a_save_that_couldnt_delete_the_journal_are_kept(vault, tmp_path, monkeypatch) -> None:
+    unlocked, _recovery = vault
+    unlocked.make_folder("Before")
+
+    def held(*_args, **_kwargs) -> None:
+        raise PermissionError("held by a virus scanner")
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", held)
+        with contextlib.suppress(PermissionError):
+            unlocked.index.save()
+    unlocked.make_folder("After")
+    unlocked.index._close_journal()  # power goes before the next save
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    assert sorted(e.path for e in again.index.entries()) == ["After", "Before"]
+    again.close()
+
+
 def test_a_journal_cut_short_keeps_its_whole_records(vault, tmp_path) -> None:
     unlocked, _recovery = vault
     unlocked.make_folder("One")
@@ -288,6 +441,129 @@ def _rewrite(unlocked, path: str, data: bytes) -> None:
         blob.write(0, data)
         blob.flush()
         unlocked.set_entry(replace(entry, size=blob.size, version=blob.version))
+
+
+def _append(blob) -> None:
+    blob.write(blob.size, b"more" * 9000)
+
+
+def _overwrite_the_middle(blob) -> None:
+    blob.write(CHUNK_SIZE - 50, b"new" * 30_000)
+
+
+def _shorten(blob) -> None:
+    blob.truncate(CHUNK_SIZE + 100)
+
+
+def _save_anew(blob) -> None:
+    """As most programs save: emptied, then written from the start."""
+    blob.truncate(0)
+    blob.write(0, b"anew" * 20_000)
+
+
+def _write_a_little_at_a_time(blob) -> None:
+    blob.gather_writes()
+    for offset in range(CHUNK_SIZE - 9000, CHUNK_SIZE + 9000, 3000):
+        blob.write(offset, b"bit" * 1000)
+    for _ in range(4):
+        blob.write(blob.size, b"end" * 1000)
+
+
+@pytest.mark.parametrize("change", [_append, _overwrite_the_middle, _shorten, _save_anew, _write_a_little_at_a_time])
+def test_power_lost_while_a_file_is_saved_leaves_the_old_or_the_new_one(vault, tmp_path, monkeypatch, change) -> None:
+    unlocked, _recovery = vault
+    old = sample(tmp_path, "note.txt", CHUNK_SIZE * 3 + 500).read_bytes()
+    unlocked.add_file(tmp_path / "note.txt", "note.txt")
+    unlocked.close()
+    before = {p: p.read_bytes() for p in unlocked.folder.rglob("*") if p.is_file()}
+
+    def save(limit: int) -> int:
+        """Save with power for only so many bytes; returns how many were written."""
+        budget = [limit]
+        opened = Vault.open(unlocked.folder).unlock("correct horse")
+        with monkeypatch.context() as patch:
+            for module in (blob_module, undo_module):
+                patch.setattr(module, "open", lambda *args: _CutHandle(open(*args), budget), raising=False)
+            blob = opened.open_file("note.txt", writable=True)
+            try:
+                change(blob)
+                blob.flush()
+            except _PowerCut:
+                pass
+            finally:  # the files are left as they are, as the power cut does
+                blob._handle.close()
+                if blob._undo is not None and blob._undo._handle is not None:
+                    blob._undo._handle.close()
+        opened.index._close_journal()
+        return limit - budget[0]
+
+    def content() -> bytes:
+        again = Vault.open(unlocked.folder).unlock("correct horse")
+        with again.open_file("note.txt", writable=True) as blob:
+            assert again.index.get("note.txt").size == blob.size
+            data = blob.read(0, blob.size)
+        again.close()
+        return data
+
+    needed = save(1 << 40)
+    new = content()
+    assert new != old
+    cuts = sorted({0, 44, *random.Random(3).sample(range(needed), 40), needed - 1})
+    for limit in cuts:
+        for path in [p for p in unlocked.folder.rglob("*") if p.is_file() and p not in before]:
+            path.unlink()
+        for path, data in before.items():
+            path.write_bytes(data)
+        save(limit)
+        assert content() in (old, new), f"cut after {limit} of {needed} bytes"
+
+
+@pytest.mark.parametrize("room", [0, 40, 100, 5000, CHUNK_SIZE + 200, CHUNK_SIZE * 2 + 5000])
+def test_a_full_disk_keeps_the_file_as_it_was_saved_last(vault, tmp_path, monkeypatch, room) -> None:
+    unlocked, _recovery = vault
+    old = sample(tmp_path, "log.txt", CHUNK_SIZE + 500).read_bytes()
+    unlocked.add_file(tmp_path / "log.txt", "log.txt")
+    budget = [room]
+    with monkeypatch.context() as patch:
+        for module in (blob_module, undo_module):
+            patch.setattr(module, "open", lambda *args: _FullDisk(open(*args), budget), raising=False)
+        with unlocked.open_file("log.txt", writable=True) as blob:
+            with pytest.raises(OSError) as full:
+                blob.write(blob.size, bytes(CHUNK_SIZE * 40))
+            assert full.value.errno == errno.ENOSPC
+            assert blob.read(0, blob.size) == old
+    unlocked.close()
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    with again.open_file("log.txt") as blob:
+        assert blob.read(0, blob.size) == old
+    again.close()
+    assert not any((unlocked.folder / "undo").iterdir())
+
+
+@pytest.mark.parametrize("room", [0, 40, 5000])
+def test_a_full_disk_refuses_gathered_writes_when_they_are_saved(vault, tmp_path, monkeypatch, room) -> None:
+    unlocked, _recovery = vault
+    old = sample(tmp_path, "log.txt", CHUNK_SIZE + 60_000).read_bytes()
+    unlocked.add_file(tmp_path / "log.txt", "log.txt")
+    with monkeypatch.context() as patch:
+        budget = [1 << 40]
+        patch.setattr(blob_module, "open", lambda *args: _FullDisk(open(*args), budget), raising=False)
+        with unlocked.open_file("log.txt", writable=True) as blob:
+            blob.gather_writes()
+            blob.write(0, b"kept")
+            blob.flush()
+            blob._handle._handle.truncate(blob_module.stored_size(blob.size))  # no padding left to grow into
+            budget[0] = room
+            blob.write(blob.size, b"lost" * 1380)
+            with pytest.raises(OSError) as full:
+                blob.flush()
+            assert full.value.errno == errno.ENOSPC
+            assert blob.read(0, blob.size) == b"kept" + old[4:]
+    unlocked.close()
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    with again.open_file("log.txt") as blob:
+        assert blob.read(0, blob.size) == b"kept" + old[4:]
+    again.close()
 
 
 def test_an_older_copy_of_a_file_put_back_in_its_place_is_refused(vault, tmp_path) -> None:
@@ -347,6 +623,50 @@ def test_files_added_while_locked_join_the_vault_at_the_next_unlock(open_vault, 
     out.mkdir()
     assert reopened.export("Downloads/song (2).mp3", out).read_bytes() == source.read_bytes()
     reopened.close()
+
+
+@pytest.mark.parametrize("written", [0, 1, 60, 118, 150, 300, 2000, 4287, 4288, 4289, 4400, 6000, 8575])
+def test_power_lost_while_a_waiting_file_joins_the_vault_loses_nothing(open_vault, tmp_path, monkeypatch, written) -> None:
+    unlocked, _recovery = open_vault
+    unlocked.close()
+    locked = Vault.open(unlocked.folder)
+    source = sample(tmp_path, "clip.mp4", 200_000)
+    locked.add_locked(source)
+    budget = [written]
+    with monkeypatch.context() as patch:
+        patch.setattr(blob_module, "open", lambda *args: _CutHandle(open(*args), budget), raising=False)
+        with contextlib.suppress(_PowerCut):
+            locked.unlock("correct horse").absorb_inbox()
+    again = locked.unlock("correct horse")
+    again.absorb_inbox()
+    assert [e.path for e in again.index.files()] == ["Downloads/clip.mp4"]
+    out = tmp_path / "out"
+    out.mkdir()
+    assert again.export("Downloads/clip.mp4", out).read_bytes() == source.read_bytes()
+    again.close()
+
+
+def test_power_lost_before_a_listed_file_leaves_the_inbox_moves_it_once(open_vault, tmp_path, monkeypatch) -> None:
+    unlocked, _recovery = open_vault
+    unlocked.close()
+    locked = Vault.open(unlocked.folder)
+    source = sample(tmp_path, "song.mp3", 70_000)
+    locked.add_locked(source)
+
+    def cut(*_args) -> None:
+        raise _PowerCut
+    first = locked.unlock("correct horse")
+    with monkeypatch.context() as patch:
+        patch.setattr(vault_module.os, "replace", cut)
+        with pytest.raises(_PowerCut):
+            first.absorb_inbox()
+    first.index._close_journal()  # as the power cut does
+    again = locked.unlock("correct horse")
+    again.absorb_inbox()
+    assert [e.path for e in again.index.files()] == ["Downloads/song.mp3"] and locked.pending_inbox() == 0
+    with again.open_file("Downloads/song.mp3") as blob:
+        assert blob.read(0, blob.size) == source.read_bytes()
+    again.close()
 
 
 def test_a_replaced_public_key_is_refused_by_a_pinned_sender(open_vault, tmp_path) -> None:
@@ -425,3 +745,69 @@ def test_repair_rebuilds_the_folder_tree_from_the_blobs(vault, tmp_path) -> None
     folder = reopened.index.get("Docs/Work")
     assert folder is not None and folder.is_dir
     reopened.close()
+
+
+# ── Files that others put in the inbox ────────────────────────────────
+
+def _send(folder: Path, public_key: bytes, path: str, data: bytes, file_id: bytes = b"", times: str = "1") -> None:
+    """Put a file in the inbox as another program could, which has only the vault's public key."""
+    details = f'{{"path": {json.dumps(path)}, "mtime": {times}, "ctime": 1}}'.encode()
+    raw = struct.pack(">H", len(details)) + details
+    meta = BlobMeta("x", 1, 1)
+    target = folder / "inbox" / (secrets.token_hex(16))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(BlobMeta, "pack", lambda _self: raw.ljust(blob_module._META_PLAIN, b"\0"))
+        if file_id:
+            patch.setattr(blob_module, "token_bytes", lambda n, real=secrets.token_bytes: file_id if n == 16 else real(n))
+        with Blob.create_sealed(target, public_key, meta) as blob:
+            blob.write(0, data)
+
+
+@pytest.mark.parametrize(("path", "times"), [("../../evil.exe", "1"), ("con", "1"), ("a?b", "1"), ("", "1"), ("/", "1"),
+                                             ("n" * 300, "1"), ("\ud800.txt", "1"), ("Downloads/film.mp4", "1"),
+                                             ("ok.txt", "1e400"), ("ok.txt", "9" * 400), ("ok.txt", '"soon"'), ("ok.txt", "[" * 1900)])
+def test_a_waiting_file_with_odd_details_never_keeps_the_vault_shut(open_vault, tmp_path, path, times) -> None:
+    unlocked, _recovery = open_vault
+    unlocked.add_file(sample(tmp_path, "mine.txt", 10), "Downloads")  # a file has the folder's name
+    unlocked.close()
+    public_key = Vault.open(unlocked.folder).header.public_key
+    _send(unlocked.folder, public_key, path, b"content", times=times)
+    _send(unlocked.folder, public_key, "fine.txt", b"fine")
+    for _time in range(2):
+        again = Vault.open(unlocked.folder).unlock("correct horse")
+        again.absorb_inbox()
+        paths = {entry.path for entry in again.index.files()}
+        assert {"Downloads", "fine.txt"} <= paths and all(clean_path(p) == p and p for p in paths)
+        again.close()
+
+
+def test_a_waiting_file_cant_take_the_place_of_one_in_the_vault(open_vault, tmp_path) -> None:
+    unlocked, _recovery = open_vault
+    entry = unlocked.add_file(sample(tmp_path, "contract.pdf", 5000), "contract.pdf")
+    unlocked.close()
+    file_id = bytes.fromhex(entry.file_id)
+    mine = blob_path(unlocked.folder, file_id)
+    public_key = Vault.open(unlocked.folder).header.public_key
+    for deleted in (False, True):  # also when the one in the vault is gone
+        _send(unlocked.folder, public_key, "contract.pdf", b"forged" * 1000, file_id)
+        kept = mine.read_bytes()
+        if deleted:
+            mine.unlink()
+        again = Vault.open(unlocked.folder).unlock("correct horse")
+        assert again.absorb_inbox() == [] and again.absorb_inbox() == []
+        assert [e.path for e in again.index.files()] == ["contract.pdf"]
+        assert mine.exists() is not deleted and (deleted or mine.read_bytes() == kept)
+        again.close()
+
+
+def test_a_waiting_file_with_an_unusable_key_is_left_alone(open_vault, tmp_path) -> None:
+    unlocked, _recovery = open_vault
+    unlocked.close()
+    locked = Vault.open(unlocked.folder)
+    waiting = locked.add_locked(sample(tmp_path, "a.txt", 10))
+    raw = bytearray(waiting.read_bytes())
+    raw[26:58] = bytes(32)  # a public key every private key gives the same secret with
+    waiting.write_bytes(raw)
+    again = locked.unlock("correct horse")
+    assert again.absorb_inbox() == [] and waiting.exists()
+    again.close()

@@ -1,8 +1,12 @@
 // AppUpdates.kt - the update check, the app's only connection: it asks GitHub for the project's
 // releases when the user taps Check for updates. Nothing is downloaded; a new version opens in the browser.
+// A copy installed by Google Play makes no connection: Play updates it, so the button opens its page there.
 
 package io.github.shahfaisalgfg.gfglock.updates
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import io.github.shahfaisalgfg.gfglock.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +31,22 @@ object AppUpdates {
     private const val RELEASES = "https://api.github.com/repos/ShahFaisalGfG/gfgLock/releases?per_page=100"
     private const val TIMEOUT_MS = 15_000
     private const val MAX_BYTES = 8 * 1024 * 1024
+
+    /** The app's page in the Play Store. */
+    const val PLAY_PAGE = "https://play.google.com/store/apps/details?id=io.github.shahfaisalgfg.gfglock"
+    private const val PLAY_STORE = "com.android.vending"
+
+    /** Whether Google Play installed this copy; Play's rules then leave every update to it. */
+    fun fromPlay(context: Context): Boolean = try {
+        val packages = context.packageManager
+        PLAY_STORE == if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            packages.getInstallSourceInfo(context.packageName).installingPackageName
+        } else {
+            @Suppress("DEPRECATION") packages.getInstallerPackageName(context.packageName)
+        }
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
 
     /** The page of a released [version]. */
     fun releasePage(version: String) = "$REPO_URL/releases/tag/${Versions.TAG_PREFIX}$version"

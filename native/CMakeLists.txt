@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 # The app version in pyproject.toml (`version = "x.y.z"`) is the version of both native targets.
 set(_PYPROJECT "${CMAKE_CURRENT_SOURCE_DIR}/../pyproject.toml")
@@ -10,15 +10,14 @@ list(GET _VERSION_LINES 0 _VERSION_LINE)
 string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" GFGLOCK_VERSION "${_VERSION_LINE}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_PYPROJECT}")
 
-project(gfglock_native VERSION ${GFGLOCK_VERSION} LANGUAGES CXX RC)
+project(gfglock_native VERSION ${GFGLOCK_VERSION} LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-
-if(NOT WIN32)
-    message(FATAL_ERROR "gfglock_native is a Windows-only target")
-endif()
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
 
@@ -40,9 +39,15 @@ set(_SOURCES
 pybind11_add_module(gfglock_native ${_SOURCES})
 
 target_link_libraries(gfglock_native PRIVATE OpenSSL::Crypto)
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(gfglock_native PRIVATE Threads::Threads)
+    target_compile_options(gfglock_native PRIVATE -Wall -fstack-protector-strong)
+    target_link_options(gfglock_native PRIVATE -Wl,-z,relro,-z,now)
+endif()
 
 # ── Output location ───────────────────────────────────────────────────────────
-# Place the .pyd directly into gfglock/core/ for immediate Python import.
+# Place the module (.pyd, or .so on Linux) directly into gfglock/core/ for immediate Python import.
 # POST_BUILD copy is the reliable path for VS multi-config generators, which
 # append the config name regardless of per-target output directory properties.
 
@@ -64,6 +69,11 @@ add_custom_command(TARGET gfglock_native POST_BUILD
         "$<TARGET_FILE:gfglock_native>"
         "${_OUT_DIR}/$<TARGET_FILE_NAME:gfglock_native>"
 )
+
+# The rest is for Windows only.
+if(NOT WIN32)
+    return()
+endif()
 
 # ── Version resources ─────────────────────────────────────────────────────────
 # Both targets carry gfgLock's name and version (code signing requires them); their resources read
@@ -88,7 +98,7 @@ target_include_directories(gfglock_native PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/g
 add_library(gfglock_shell SHARED src/shell_extension.cpp src/gfglock_shell.def src/gfglock_shell.rc)
 
 # Explorer loads this DLL into its own process and no installer ships the VC++ runtime next to
-# it, so it links the CRT statically and depends on system DLLs only (CMP0091 is NEW under 3.25).
+# it, so it links the CRT statically and depends on system DLLs only (CMP0091 is NEW since 3.15).
 set_target_properties(gfglock_shell PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED ON

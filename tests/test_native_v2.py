@@ -172,6 +172,7 @@ class TestSeal:
     def test_missing_source(self, tmp_path):
         assert _seal(tmp_path / "missing.bin", tmp_path / "sealed.v2", "gcm") == (False, "cannot open the source file")
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Linux locks no file that is open")
     def test_source_is_read_share_only_while_sealing(self, tmp_path):
         src = _write(tmp_path / "plain.bin", _data(200_000))
         attempts = {}
@@ -189,11 +190,23 @@ class TestSeal:
         with open(src, "r+b"):
             pass
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Linux locks no file that is open")
     def test_source_already_open_for_writing(self, tmp_path):
         src = _write(tmp_path / "plain.bin", _data(1000))
         with open(src, "r+b"):
             assert _seal(src, tmp_path / "sealed.v2", "gcm") == (False, "the file is open in another program")
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps a file from growing while it is read")
+    def test_a_file_that_grows_is_rejected(self, tmp_path):
+        src = _write(tmp_path / "plain.bin", b"x" * 100)
+
+        def grow(_n):
+            with open(src, "ab") as more:
+                more.write(b"y" * 100)
+
+        assert _seal(src, tmp_path / "sealed.v2", "gcm", callback=grow) == (False, SIZE_CHANGED)
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="made with a Windows pipe")
     def test_source_that_grows_is_rejected(self, tmp_path):
         with _GrowingSource(first=b"x" * 100, more=b"y" * 100) as source:
             result = _call_in_thread(lambda: _seal(source.path, tmp_path / "sealed.v2", "gcm",

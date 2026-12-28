@@ -12,7 +12,43 @@ permissions:
   actions: read  # SignPath reads this run and downloads the files to sign
 
 jobs:
+  linux:
+    # The Linux packages, built in a container whose Ubuntu 22.04 libraries are old enough for every
+    # distribution gfgLock supports (scripts/linux/Dockerfile). The build runs both programs' own checks.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check no staging update feed is present
+        run: test ! -e gfglock/config/update_staging.py
+
+      - name: Build the container
+        run: docker build -f scripts/linux/Dockerfile -t gfg-linux .
+
+      - name: Build the AppImage and the .deb
+        run: docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build.sh
+
+      # With /dev/fuse, so the tests open vaults as folders, as the app does.
+      - name: Run tests with the native engine
+        run: >-
+          docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined
+          -v "$PWD:/src" gfg-linux sh scripts/linux/test.sh
+
+      - name: Keep the packages for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-packages
+          path: |
+            build/linux/*.AppImage
+            build/linux/*.deb
+          if-no-files-found: error
+
   build:
+    needs: linux
     # Visual Studio 2022 (17.x) builds the native module, matching the VC++ runtime PySide6 and
     # Python ship (scripts/build_native.ps1); windows-2025 runners no longer carry it.
     runs-on: windows-2022
@@ -209,6 +245,12 @@ jobs:
           . .\scripts\bundle.ps1
           New-PortableArchive -BundleDir "dist\$env:APP_NAME" -ArchivePath "build\${env:APP_NAME}_${env:VER}_portable.7z"
 
+      - name: Fetch the Linux packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: linux-packages
+          path: build/linux
+
       # update.json lists what the in-app updater installs (each installer and the portable exe,
       # with sizes and SHA-256 hashes) and is signed with UPDATE_SIGNING_KEY. --expect stops a
       # release signed with a key gfgLock doesn't carry, which no installed copy could verify.
@@ -227,10 +269,17 @@ jobs:
             --package "kind=user;files=build\installer\${base}_user_installer.exe" `
             --package "kind=portable-exe;files=build\${base}_portable.exe"
           if ($LASTEXITCODE -ne 0) { throw "make_update_manifest.py failed (exit $LASTEXITCODE)" }
-          python scripts\sign_update.py build\update.json --expect gfglock\config\defaults.py
-          if ($LASTEXITCODE -ne 0) { throw "sign_update.py failed (exit $LASTEXITCODE)" }
+          # Linux has its own list: versions on PCs already refuse one with a file they don't know.
+          python scripts\make_update_manifest.py --app $env:APP_NAME --version $env:VER `
+            --repo $env:GITHUB_REPOSITORY --out build\update-linux.json `
+            --package "kind=portable-exe;files=build\linux\${base}_x86_64.AppImage"
+          if ($LASTEXITCODE -ne 0) { throw "make_update_manifest.py failed for Linux (exit $LASTEXITCODE)" }
+          foreach ($manifest in "update.json", "update-linux.json") {
+            python scripts\sign_update.py build\$manifest --expect gfglock\config\defaults.py
+            if ($LASTEXITCODE -ne 0) { throw "sign_update.py failed for $manifest (exit $LASTEXITCODE)" }
+          }
 
-      # Creates and publishes the GitHub Release with its four assets and the signed update
+      # Creates and publishes the GitHub Release with its packages and the signed update
       # manifest. Must use RELEASE_PAT (not GITHUB_TOKEN) - events fired by GITHUB_TOKEN
       # do not cascade into other workflows, so winget-release.yml would never trigger.
       - name: Create GitHub Release
@@ -254,6 +303,10 @@ jobs:
             "build\installer\${base}_user_installer.exe" `
             "build\${base}_portable.exe" `
             "build\${base}_portable.7z" `
+            "build\linux\${base}_x86_64.AppImage" `
+            "build\linux\gfglock_${env:VER}_amd64.deb" `
             "build\update.json" `
-            "build\update.json.sig"
+            "build\update.json.sig" `
+            "build\update-linux.json" `
+            "build\update-linux.json.sig"
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }

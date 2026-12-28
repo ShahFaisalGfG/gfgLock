@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=gfgLock
+GenericName=File encryption
+Comment=Lock files and folders with a password, using strong encryption
+Exec=gfgLock %F
+Icon=gfglock
+Terminal=false
+Categories=Utility;Security;
+Keywords=encrypt;decrypt;password;vault;lock;
+MimeType=application/x-gfglock;
+StartupNotify=true
+StartupWMClass=gfglock

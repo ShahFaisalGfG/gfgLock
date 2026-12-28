@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import errno
 
+from gfglock.system import SYSTEM_NAME
 from gfglock.utils.helpers import format_bytes
 
 WRONG_PASSWORD = "wrong_password"
@@ -20,7 +21,6 @@ NEWER_VERSION = "newer_version"
 NOT_FOUND = "not_found"
 READ_ONLY = "read_only"
 CHANGED = "changed"
-UNSAFE_NAME = "unsafe_name"
 NAME_NOT_RESTORABLE = "name_not_restorable"
 NAME_TOO_LONG = "name_too_long"
 TOO_LARGE = "too_large"
@@ -41,7 +41,7 @@ VERIFIED = "verified"
 _TEXT: dict[str, tuple[str, str]] = {
     WRONG_PASSWORD: ("wrong password", "Wrong password, or the file is damaged"),
     IN_USE: ("in use", "The file is open in another program. Close it and try again"),
-    ACCESS_DENIED: ("access denied", "Windows denied access to the file or its folder. "
+    ACCESS_DENIED: ("access denied", f"{SYSTEM_NAME} denied access to the file or its folder. "
                                      "Check its permissions, or work on a copy in a folder of your own"),
     DISK_FULL: ("drive full", "The drive is full. Free up some space and try again"),
     DAMAGED: ("damaged", "The file is damaged, or it wasn't made by gfgLock"),
@@ -51,13 +51,12 @@ _TEXT: dict[str, tuple[str, str]] = {
     READ_ONLY: ("read-only", "The file is read-only. Clear Read-only in its Properties and try again"),
     CHANGED: ("changed while reading", "The file changed while gfgLock was reading it, so nothing was changed. "
                                        "Try again once no other program is using it"),
-    UNSAFE_NAME: ("unsafe name", "The name stored in the file isn't a safe Windows file name, so it wasn't restored"),
     NAME_NOT_RESTORABLE: ("name can't be restored", "The file name couldn't be restored safely when decrypting. "
                                                     "Rename the file and try again"),
     NAME_TOO_LONG: ("name too long", "The name is too long to add the encrypted extension. "
                                      "Turn on Hide file names or shorten the name"),
     TOO_LARGE: ("too large", "The file is too large for gfgLock"),
-    IO_ERROR: ("read or write error", "Windows couldn't read or write the file. Check the drive and try again"),
+    IO_ERROR: ("read or write error", f"{SYSTEM_NAME} couldn't read or write the file. Check the drive and try again"),
     UNKNOWN: ("unexpected error", "Something unexpected went wrong with this file. Turn on logs to see the details"),
     LINK: ("link", "Links are skipped; add the file the link points to"),
     HARD_LINK: ("hard link", "Other hard links to this file would stay readable"),

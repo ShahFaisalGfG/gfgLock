@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgSwitch
 import com.gfgroyal.kit.GlassSheet
 import com.gfgroyal.kit.SettingsRow
@@ -50,7 +51,7 @@ fun OpenWithSheet(say: (String) -> Unit) {
     // A default that can't open this one file stays the default for the others.
     var always by remember(request) {
         val chosen = settings.openers[request.type]
-        mutableStateOf(chosen == null || Opener.apps(context, OpenType.example(request.type)).none { it.key == chosen })
+        mutableStateOf(!request.once && (chosen == null || Opener.apps(context, OpenType.example(request.type)).none { it.key == chosen }))
     }
     val failed = stringResource(R.string.no_app_opens)
     val pick = { app: OpenerApp? ->
@@ -69,7 +70,7 @@ fun OpenWithSheet(say: (String) -> Unit) {
             }
             if (request.file == null) {
                 AppRow(stringResource(R.string.ask_every_time), onClick = { pick(null) }) {
-                    Icon(icon(R.drawable.ic_open_in_new), contentDescription = null, Modifier.size(40.dp).padding(8.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(GfgIcons.OpenOutside, contentDescription = null, Modifier.size(40.dp).padding(8.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -105,7 +106,7 @@ fun OpenWithSection() {
     }
     SettingsSection(stringResource(R.string.open_with)) {
         (MEDIA + (chosen.keys - MEDIA).sorted()).forEachIndexed { index, type ->
-            SettingsRow(labelOf(type), subtitle = chosen[type] ?: stringResource(R.string.ask_every_time), icon = icon(iconOf(FileKind.of(OpenType.example(type)))),
+            SettingsRow(labelOf(type), subtitle = chosen[type] ?: stringResource(R.string.ask_every_time), icon = iconOf(FileKind.of(OpenType.example(type))),
                 divider = index > 0, onClick = { Opener.ask(OpenRequest(type)) })
         }
     }

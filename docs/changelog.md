@@ -5,7 +5,8 @@ What changed in each gfgLock release, newest first. The [release notes](../relea
 [Back to the README](../readme.md)
 
 ## v3.2.2 - December 2026
-- 🛡️ **Vaults:** virtual encrypted partitions with their own password and a one-time recovery key. Unlocked, a vault opens as a drive in File Explorer (through WinFsp) or with temporary copies; it locks after 60 minutes unused (with a notice and **Keep open** first), when Windows locks, sleeps, or signs out, and when gfgLock closes. `gfglock vault` lists, creates, and adds to vaults, locked ones included
+- 🛡️ **Vaults:** virtual encrypted partitions with their own password and a one-time recovery key. Unlocked, a vault's files open in any program, through WinFsp or with temporary copies; it locks after 60 minutes unused (with a notice first that can give it another hour), when Windows locks, sleeps, or signs out, and when gfgLock closes. `gfglock vault` does all of it from a terminal, without a window: create, unlock, lock, add, change the password or settings, recover, and delete
+- 🐧 **gfgLock for Linux:** an AppImage and a `.deb`, with vaults through FUSE 3, the file manager's menu, and the same `gfglock` command. Files and vaults open on Windows, Linux, and Android alike; see [gfgLock on Linux](linux.md)
 - ⌨️ The installers add the `gfglock` command to PATH unless you untick it
 - 🔏 A [privacy policy](../PRIVACY.md) describes gfgLock's one connection, its update check; the installers show it and let you turn the check off. Every exe and native module carries gfgLock's name and version, and releases are ready to be signed through SignPath ([Code signing policy](../readme.md#code-signing-policy))
 - ⌨️ **Command line:** `gfglock encrypt`, `decrypt`, `verify`, `info`, and `settings`, with passwords from an environment variable, a file, or stdin (never the command line), JSON Lines output, and clear exit codes. The installers can add it to PATH, and its [Agent Skill](../readme.md#for-ai-coding-agents) teaches AI coding agents to use it
@@ -23,10 +24,21 @@ What changed in each gfgLock release, newest first. The [release notes](../relea
 - ✨ **Calmer interface:** buttons, switches, lists, and dialogs ease between states, and stay still when Windows' animation effects are off. Tooltips match the window's light or dark theme and appear only where they add something; the show-password button shows when it is on, and text boxes and switches have stronger outlines in the dark theme
 - 📄 **File icons:** each file shows what kind it is (a picture, video, song, document, archive, or program), with a lock on encrypted ones
 - ☕ The PC stays awake while files are encrypted or decrypted, and the taskbar button shows how far the run has got
+- 🧯 **Vaults survive crashes and power cuts:** a save that is cut off goes back to the file as it was, a full disk keeps the last saved version, the vault's header has a copy, and a damaged list of files is put together again. An edited temporary copy that can't be saved back is kept instead of wiped
+- 🧪 **Files left for a locked vault** are checked before they join it: one made to break the vault, or to take another file's place, can't keep it from unlocking
+- 🕶️ **Fewer traces:** logs never name a vault or a file in one, a copied recovery key stays out of the clipboard history and leaves the clipboard after 2 minutes, and a player opened from Media Downloader sees only the file it was given, not the whole vault
+- 🗂️ **A vault's files** show as a list or a grid, with search, sorting, hidden files, and **Videos**, **Music**, and **Pictures** views with pictures, covers, and lengths made in memory only; select several to save copies or delete them. Videos show their own cover, or else a clear frame from inside them, past opening logos and black screens
+- 🔲 **The vaults** show as a list or a grid; a click on a card opens the vault, and **Add** on it takes files and folders
+- 🚚 **Remove originals** (**Preferences > Vaults**, on by default): files added to a vault go to the Recycle Bin once they are in it
+- 📂 **Open with...** opens a file with an app you choose, from the file list and from a vault
+- 🔏 **Read-only in other apps:** a program you open a vault's file in can't change, rename, or delete it. **Let other apps change files**, in **Vault settings**, lets it save the file; deleting stays in gfgLock. A vault shown as a drive isn't affected
+- 💽 **Show as a drive**, a switch in each **Vault settings**: off by default. An unlocked vault then opens only in gfgLock, and in Media Downloader with its password; to other programs its folder is empty, except for a file you open in them. On, unlocking it in the window opens its drive in File Explorer
+- 🔓 An open vault has a **Lock** button above its files, and a vault unlocked by Media Downloader or a command no longer changes what gfgLock's window shows
 - 🔒 **Lock all** in the Vaults tab, when several vaults are open
-- ✂️ **Close open files when locking**, a switch in each vault's **Opening and auto-lock** (off by default): the vault locks at once instead of waiting for files open in other programs
+- ✂️ **Close open files when locking**, a switch in each **Vault settings** (off by default): the vault locks at once instead of waiting for files open in other programs
 - 🧹 Less on screen: no page titles, and shorter words
 - ℹ️ **About** has a table of every shortcut and links to the privacy policy, the licences, and reporting a problem; a start-up failure says what to do next
+- 🏷️ The version is shown in **About** only, no longer in the window's title
 - 🐞 Fixed: files opened with gfgLock while its window was already open were now and then lost on a busy PC
 - 🐞 Fixed: the portable `.7z` held gfgLock in a `dist\gfgLock` folder away from its portable marker, so the unpacked copy kept its settings and logs in `%APPDATA%\gfgLock` instead of beside itself
 

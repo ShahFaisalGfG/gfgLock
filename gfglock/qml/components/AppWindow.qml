@@ -72,11 +72,15 @@ ApplicationWindow {
     // Follow a Windows light/dark or animation switch whenever the window regains focus.
     onActiveChanged: if (active) appController.detectTheme()
 
+    function _takeFrame() {
+        if (!win.nativeFrame) return
+        windowChrome.attach(win)
+        windowChrome.setDark(win, Theme.dark)
+    }
+    // Closing a window ends its native one, so each opening starts without the frame.
+    onVisibleChanged: if (visible) win._takeFrame()
     Component.onCompleted: {
-        if (win.nativeFrame) {
-            windowChrome.attach(win)
-            windowChrome.setDark(win, Theme.dark)
-        }
+        win._takeFrame()
         win.placeOnScreen()
     }
     // Changing a window's flags resets its frame styles.
@@ -99,6 +103,8 @@ ApplicationWindow {
             window: win
             maximizedArea: () => win.screenArea()
             title: win.title
+            // One that belongs to another window has no taskbar button to come back from.
+            showMinimize: win.transientParent === null
             showMaximize: win.showMaximize
             nativeFrame: win.nativeFrame
             mica: win.mica

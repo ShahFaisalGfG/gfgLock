@@ -16,7 +16,7 @@ fun runsFreely(context: Context): Boolean =
  * Change that: Android asks the owner to allow it, or shows its list when it is already [allowed], as only
  * the owner may put an app back. The app's manifest names REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
  */
-@SuppressLint("BatteryLife") // both apps work for long in the background: downloads, and files read from an open vault
+@SuppressLint("BatteryLife") // Media Downloader works for long in the background: its downloads
 fun openBatterySettings(context: Context, allowed: Boolean) {
     val app = Uri.parse("package:${context.packageName}")
     val first = if (allowed) Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)

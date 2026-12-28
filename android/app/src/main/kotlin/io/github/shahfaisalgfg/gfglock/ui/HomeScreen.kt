@@ -3,7 +3,6 @@
 
 package io.github.shahfaisalgfg.gfglock.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,9 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.SCREEN_EDGE
 import com.gfgroyal.kit.ShapeTile
 import com.gfgroyal.kit.staggeredEntrance
@@ -45,8 +46,8 @@ fun HomeScreen(
         item(key = "status") { status(Modifier.fillMaxWidth().staggeredEntrance(0)) }
         item(key = "pick") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionTile(R.drawable.ic_lock, R.string.encrypt, onEncrypt, Modifier.weight(1f))
-                ActionTile(R.drawable.ic_lock_open, R.string.decrypt, onDecrypt, Modifier.weight(1f))
+                ActionTile(GfgIcons.Lock, R.string.encrypt, onEncrypt, Modifier.weight(1f))
+                ActionTile(GfgIcons.LockOpen, R.string.decrypt, onDecrypt, Modifier.weight(1f))
             }
         }
         browser()
@@ -62,10 +63,10 @@ fun screenPadding(content: PaddingValues, titled: Boolean = false) = PaddingValu
 )
 
 @Composable
-private fun ActionTile(@DrawableRes iconId: Int, title: Int, onClick: () -> Unit, modifier: Modifier) {
+private fun ActionTile(icon: ImageVector, title: Int, onClick: () -> Unit, modifier: Modifier) {
     ShapeTile(selected = false, onClick = onClick, modifier = modifier, role = Role.Button, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon(iconId), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
         }
     }

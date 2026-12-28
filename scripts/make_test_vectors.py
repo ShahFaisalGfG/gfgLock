@@ -26,7 +26,7 @@ import struct
 import sys
 import tempfile
 import unicodedata
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +41,8 @@ from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF  # noqa: E402
 
-from gfglock.core import format_v2, native_bridge, py_cipher  # noqa: E402
+from gfglock import system  # noqa: E402
+from gfglock.core import file_ops, format_v2, native_bridge, py_cipher  # noqa: E402
 from gfglock.core.format_v2 import FormatError, KdfParams, KeyRing  # noqa: E402
 from gfglock.core.vault import blob as blob_mod  # noqa: E402
 from gfglock.core.vault import index as index_mod  # noqa: E402
@@ -50,8 +51,9 @@ from gfglock.core.vault import vault as vault_mod  # noqa: E402
 from gfglock.core.vault.blob import Blob, BlobError, BlobMeta  # noqa: E402
 from gfglock.core.vault.index import Entry, VaultPathError, clean_path  # noqa: E402
 from gfglock.core.vault.keys import VaultKeyError  # noqa: E402
-from gfglock.core.vault.vault import Vault, VaultError, VaultHeader  # noqa: E402
+from gfglock.core.vault.vault import HEADER_COPY, Vault, VaultError, VaultHeader  # noqa: E402
 
+from gfglock.system import windows_names  # noqa: E402
 from tests import v1_writer  # noqa: E402  (the 3.1 file layout, which the app no longer writes)
 
 VECTORS = ROOT / "android" / "format" / "src" / "test" / "resources" / "vectors"
@@ -413,49 +415,24 @@ def _open_v1(raw: bytes, algorithm: str, password: str) -> dict:
 # ── Names ────────────────────────────────────────────────────────────────────
 
 def write_names(w: Writer) -> None:
-    # file_ops loads Windows libraries at import, so its name rule is copied here and checked
-    # against file_ops' own function wherever it can be imported (Windows).
+    # The phone keeps Windows' rules, whichever system makes these files.
     names = ["report.docx", "résumé.pdf", "", ".", "..", "a/b", "a\\b", "C:x", "file:stream", "con",
              "CON.txt", "con .txt", "COM1", "com¹.log", "LPT9.x", "CONIN$", "clock$", "name.", "name ",
              " lead", "tab\tname", "ok‍zwj", "evil‮txt.exe", "​.txt", "x" * 255, "x" * 256,
              "\U0001f600" * 127, "\U0001f600" * 128, ".hidden", "a.gfgpart", "a.GFGPART", "nul.", "aux"]
-    cases = [{"name": n, "raw": hx(n.encode("utf-8", "surrogatepass")), "safe": _safe_name(n.encode("utf-8"))}
-             for n in names]
-    cases.append({"name": None, "raw": "fffe", "safe": None})
-    cases.append({"name": None, "raw": "eda080", "safe": None})  # a UTF-8 encoded surrogate
+    raws = [(n, n.encode("utf-8")) for n in names]
+    raws += [(None, b"\xff\xfe"), (None, b"\xed\xa0\x80")]  # not UTF-8, and a surrogate encoded as if it were
+    to_clean = ["a:b?.txt", "NUL.txt", "con .tar.gz", "CONIN$", "...", " .", "x" * 300 + ".txt", "x." + "y" * 300,
+                "\U0001f600" * 200 + ".jpg", "a.gfgpart. ", "name<>|.gfgpart", "a\nb", ".", "\u202egpj.exe", "a/../b"]
+    with mock.patch.multiple(system, name_length=windows_names.name_length, name_problem=windows_names.name_problem,
+                             clean_name=windows_names.clean_name):
+        cases = [{"name": n, "raw": hx(raw), "safe": file_ops.safe_original_name(raw)} for n, raw in raws]
+        # Java and Python replace an encoded surrogate with a different number of characters.
+        restored = [{"raw": hx(raw), "name": file_ops.restored_name(raw)}
+                    for raw in [raw for _n, raw in raws[:-1]] + [n.encode("utf-8") for n in to_clean] + [b"caf\xe9.txt"]]
     split = [{"name": n, "stem": os.path.splitext(n)[0], "ext": os.path.splitext(n)[1]}
              for n in ["a.txt", ".bashrc", "..a", "a.", "a.b.c", "noext", "...", "x.tar.gz"]]
-    w.json("names.json", {"safe_original_name": cases, "splitext": split})
-
-
-def _safe_name(raw: bytes) -> str | None:
-    """file_ops.safe_original_name, without importing file_ops (it needs Windows)."""
-    try:
-        from gfglock.core.file_ops import safe_original_name
-    except (ImportError, OSError, AttributeError):
-        safe_original_name = None
-    reserved = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$",
-                *(f"{p}{d}" for p in ("COM", "LPT") for d in "0123456789¹²³")}
-    try:
-        name = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        result = None
-    else:
-        result = name
-        if not name or len(name.encode("utf-16-le", "surrogatepass")) // 2 > 255 or name in (".", ".."):
-            result = None
-        elif any(ch in '<>:"/\\|?*' or ord(ch) < 32 or (unicodedata.category(ch) == "Cf" and ch not in "‌‍")
-                 for ch in name):
-            result = None
-        elif name[-1] in " .":
-            result = None
-        elif name.split(".")[0].rstrip(" ").upper() in reserved:
-            result = None
-        elif name.lower().endswith(".gfgpart"):
-            result = None
-    if safe_original_name is not None and safe_original_name(raw) != result:
-        raise RuntimeError(f"the copied name rule disagrees with file_ops for {raw!r}")
-    return result
+    w.json("names.json", {"safe_original_name": cases, "restored_name": restored, "splitext": split})
 
 
 # ── Vault pieces ─────────────────────────────────────────────────────────────
@@ -725,7 +702,30 @@ def write_vaults(w: Writer) -> None:
             recovery = opened.new_recovery_key()
             opened.close()
         cases.append(("rekeyed", folder, recovery))
-        passwords = {"sealed": PASSWORD, "inbox": "inbox é", "rekeyed": "new password"}
+        # A vault whose last save was cut off halfway: the old file is in its undo folder.
+        with seeded("vault cut off"):
+            folder = tmp_path / "cutoff"
+            opened, recovery = Vault.create(folder, "Cut off", PASSWORD, FAST_KDF)
+            opened.add_file(_make_source(sources, "report.bin", pattern("report", 150000)), "report.bin")
+            opened.close()
+            opened = Vault.open(folder).unlock(PASSWORD)
+            blob = opened.open_file("report.bin", writable=True)
+            blob.write(60000, pattern("half of a save", 100000))
+            blob._handle.close()  # noqa: SLF001  the power goes before the save is finished
+            blob._undo._handle.close()  # noqa: SLF001
+            opened.index._close_journal()  # noqa: SLF001
+        cases.append(("cutoff", folder, recovery))
+        # A vault whose inbox holds files made by someone who has only its public key.
+        with seeded("vault hostile"):
+            folder = tmp_path / "hostile"
+            opened, recovery = Vault.create(folder, "Hostile", PASSWORD, FAST_KDF, takes_locked_files=True)
+            opened.add_file(_make_source(sources, "contract.pdf", pattern("contract", 5000)), "contract.pdf")
+            own_id = bytes.fromhex(opened.add_file(_make_source(sources, "Downloads", b"a file"), "Downloads").file_id)
+            opened.close()
+            _hostile_inbox(folder, Vault.open(folder).header.public_key, own_id)
+        cases.append(("hostile", folder, recovery))
+        passwords = {"sealed": PASSWORD, "inbox": "inbox é", "rekeyed": "new password", "cutoff": PASSWORD,
+                     "hostile": PASSWORD}
         vaults = []
         for label, folder, recovery in cases:
             for path in sorted(p for p in folder.rglob("*") if p.is_file()):
@@ -737,8 +737,37 @@ def write_vaults(w: Writer) -> None:
                                  "patterns": {"beach": "Summer 2026/beach.jpg"}})
 
 
+def _hostile_inbox(folder: Path, public_key: bytes, own_id: bytes) -> None:
+    """Fill a vault's inbox with whole files whose details, id, or key are made to cause trouble."""
+    details = [('"../../evil.exe"', "1"), ('"con"', "1"), ('"a?b.txt"', "1"), ('""', "1"), ('"\\ud800.txt"', "1"),
+               (json.dumps("n" * 300), "1"), ('"Downloads/film.mp4"', "1"), ('"huge.txt"', "9" * 400),
+               ('"infinite.txt"', "1e400"), ('"soon.txt"', '"soon"'), ('"deep.txt"', "[" * 1900), ('"fine.txt"', "7")]
+    for number, (path, mtime) in enumerate(details):
+        text = f'{{"path": {path}, "mtime": {mtime}, "ctime": 1}}'.encode()
+        _sealed_with(folder / "inbox" / f"{number:032x}", public_key, struct.pack(">H", len(text)) + text)
+    text = b'{"path": "contract.pdf", "mtime": 1, "ctime": 1}'
+    raw = struct.pack(">H", len(text)) + text
+    _sealed_with(folder / "inbox" / ("e" * 32), public_key, raw, own_id)  # the id of a file in the vault
+    weak = folder / "inbox" / ("f" * 32)
+    _sealed_with(weak, public_key, raw)
+    weak.write_bytes(apply_change(weak.read_bytes(), {"set": 26, "bytes": "00" * 32}))  # a key that fits any vault
+
+
+def _sealed_with(path: Path, public_key: bytes, details: bytes, file_id: bytes = b"") -> None:
+    """A file sealed to the vault with these exact details, as another program could write it."""
+    meta = blob_mod.BlobMeta("x", 1, 1)
+    padded = details.ljust(blob_mod._META_PLAIN, b"\0")  # noqa: SLF001
+    take = blob_mod.token_bytes
+    ids = mock.patch.object(blob_mod, "token_bytes", lambda n: file_id if n == len(file_id) else take(n)) \
+        if file_id else nullcontext()
+    with mock.patch.object(blob_mod.BlobMeta, "pack", lambda _self: padded), ids, \
+            blob_mod.Blob.create_sealed(path, public_key, meta) as blob:
+        blob.write(0, b"content")
+
+
 def _header_cases(w: Writer, folder: Path) -> list[dict]:
-    """Headers changed on disk, and what the desktop says when loading and unlocking each."""
+    """Headers changed on disk, and what the desktop says when loading and unlocking each (without the
+    header's copy, which would stand in for a damaged one)."""
     text = (folder / "vault.gfgv").read_text(encoding="utf-8")
     data = json.loads(text)
     public_key = base64.b64encode(_Stream("added public key").take(32)).decode()
@@ -760,6 +789,7 @@ def _header_cases(w: Writer, folder: Path) -> list[dict]:
     for label, changed in changes.items():
         target = folder.parent / f"header-{label}"
         shutil.copytree(folder, target)
+        (target / HEADER_COPY).unlink()
         raw = json.dumps(changed, ensure_ascii=False, indent=2).encode("utf-8")
         (target / "vault.gfgv").write_bytes(raw)
         w.file(f"vault/headers/{label}.gfgv", raw)
@@ -772,6 +802,7 @@ def _header_cases(w: Writer, folder: Path) -> list[dict]:
         raw = b"not json {" if name == "garbage" else b"\xef\xbb\xbf" + text.encode("utf-8")
         target = folder.parent / f"header-{name}"
         shutil.copytree(folder, target)
+        (target / HEADER_COPY).unlink()
         (target / "vault.gfgv").write_bytes(raw)
         w.file(f"vault/headers/{name}.gfgv", raw)
         cases.append({"file": f"vault/headers/{name}.gfgv", "load_error": _engine_message(lambda t=target: Vault.open(t)),

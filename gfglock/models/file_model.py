@@ -53,7 +53,7 @@ COUNTS_INTERVAL_MS = 100
 
 
 def _key(path: str) -> str:
-    """The form a path is looked up by: normalized and case-folded the Windows way."""
+    """The form a path is looked up by: normalized and case-folded the system's way."""
     return os.path.normcase(os.path.normpath(path))
 
 

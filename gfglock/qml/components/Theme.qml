@@ -99,6 +99,9 @@ QtObject {
     readonly property color scrim:       dark ? "#8c000000" : "#4d000000"
     // Highlights the window while files are dragged over it.
     readonly property color dropFill:    dark ? "#332a6fd6" : "#1a0b62c4"
+    // A picture's badge and mark sit on the picture, so they are dark in both themes.
+    readonly property color mediaBadge:     "#d914161b"
+    readonly property color mediaBadgeText: "#ffffff"
     // Tooltips (GfglockStyle/ToolTip.qml): a raised card in the window's own theme, as Windows 11 draws them.
     readonly property color toolTip:       dark ? "#2b303b" : "#ffffff"
     readonly property color toolTipBorder: dark ? "#4a5263" : "#c3c9d2"
@@ -111,11 +114,16 @@ QtObject {
     // ── Typography (pixel sizes) ─────────────────────────────────────────────
     // Windows 11's Segoe UI Variable in its optical sizes, as Windows draws its own text: Text for
     // body text, Small for captions and badges (open and sturdy at 10 to 12 px), Display for titles
-    // (tighter at 18 px and up). Windows 10 has plain Segoe UI for all three.
+    // (tighter at 18 px and up). Windows 10 has plain Segoe UI for all three, and Linux its
+    // desktop's own font.
     readonly property bool _variableFont: Qt.fontFamilies().indexOf("Segoe UI Variable Text") >= 0
-    readonly property string fontFamily: _variableFont ? "Segoe UI Variable Text" : "Segoe UI"
-    readonly property string fontFamilySmall: _variableFont ? "Segoe UI Variable Small" : "Segoe UI"
-    readonly property string fontFamilyDisplay: _variableFont ? "Segoe UI Variable Display" : "Segoe UI"
+    readonly property bool _windows: Qt.platform.os === "windows"
+    readonly property string _plainFont: _windows ? "Segoe UI" : Qt.application.font.family
+    readonly property string fontFamily: _variableFont ? "Segoe UI Variable Text" : _plainFont
+    readonly property string fontFamilySmall: _variableFont ? "Segoe UI Variable Small" : _plainFont
+    readonly property string fontFamilyDisplay: _variableFont ? "Segoe UI Variable Display" : _plainFont
+    // For a key or a code that is read letter by letter.
+    readonly property string fontFamilyFixed: _windows ? "Consolas" : "monospace"
     // Windows 11's type ramp: caption 12, body 14, subtitle, title.
     readonly property int fontCaption: 12
     readonly property int fontBody: 14
@@ -141,6 +149,12 @@ QtObject {
     // A file in a tab's list, and the tile that shows its type.
     readonly property int rowFile: 60
     readonly property int fileTile: 40
+    // A video, song, or picture in an open vault: its row and its 16:9 picture, and the narrowest a card
+    // in a grid gets (the cards of a row share what is left).
+    readonly property int rowMedia: 88
+    readonly property int thumbWidth: 128
+    readonly property int thumbHeight: 72
+    readonly property int cardWidth: 180
     // A banner over a list (a folder scan, the failed-only filter).
     readonly property int bannerHeight: 40
 
@@ -168,6 +182,7 @@ QtObject {
     readonly property int focusTipTimeout: 5000
 
     // ── Icons (Segoe Fluent Icons on Windows 11, MDL2 Assets on Windows 10) ──
+    readonly property bool segoeIcons: _windows
     readonly property string iconFont: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
         ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
     readonly property var icons: ({
@@ -223,6 +238,9 @@ QtObject {
         print: "\uE749",
         newFolder: "\uE8F4",
         up: "\uE74A",
+        list: "\uEA37",
+        grid: "\uF0E2",
+        search: "\uE721",
         rename: "\uE8AC",
         back: "\uE72B",
         menu: "\uE700",
@@ -254,6 +272,54 @@ QtObject {
         view: ["\uE5F2", "\uE5FF"],
         hide: ["\uE5F5", "\uE602"],
         shield: ["\uF6BE", "\uF6C7"],
-        auto: ["\uE618", "\uE625"]
+        auto: ["\uE618", "\uE625"],
+        // The rest are drawn from here on Linux only.
+        add: ["\uF109", "\uF109"],
+        folder: ["\uF418", "\uF41C"],
+        folderOpen: ["\uF42E", "\uF432"],
+        remove: ["\uEBD0", "\uEBCA"],
+        delete: ["\uF34C", "\uF34C"],
+        close: ["\uF369", "\uF369"],
+        cancel: ["\uF369", "\uF369"],
+        minimize: ["\uEBD0", "\uEBCA"],
+        maximize: ["\uE7EB", "\uE7F9"],
+        restore: ["\uEB96", "\uEB9F"],
+        info: ["\uF4A3", "\uF4AA"],
+        play: ["\uF605", "\uF60F"],
+        stop: ["\uF72A", "\uF742"],
+        check: ["\uF294", "\uF294"],
+        completed: ["\uF298", "\uF298"],
+        error: ["\uF3F1", "\uF3F0"],
+        warning: ["\uF869", "\uF881"],
+        clear: ["\uF36D", "\uF36D"],
+        openExternal: ["\uF582", "\uF58C"],
+        download: ["\uF150", "\uF150"],
+        chevronDown: ["\uF2A3", "\uF2A3"],
+        key: ["\uF4B6", "\uF4C0"],
+        skip: ["\uF569", "\uF573"],
+        copy: ["\uF32B", "\uF32B"],
+        chevronUp: ["\uF2B6", "\uF2B6"],
+        chevronRight: ["\uF2B0", "\uF2B0"],
+        filter: ["\uF406", "\uF405"],
+        openFile: ["\uE4E6", "\uE4F2"],
+        file: ["\uF378", "\uF378"],
+        fileImage: ["\uF488", "\uF48F"],
+        fileVideo: ["\uF84C", "\uF864"],
+        fileAudio: ["\uE854", "\uE862"],
+        fileApp: ["\uE05C", "\uE05C"],
+        filePdf: ["\uF3AC", "\uF3AC"],
+        fileDocument: ["\uE557", "\uE563"],
+        fileArchive: ["\uF435", "\uF439"],
+        drive: ["\uE6E3", "\uE6F0"],
+        save: ["\uF67F", "\uF689"],
+        print: ["\uF62A", "\uF634"],
+        newFolder: ["\uF41C", "\uF420"],
+        up: ["\uF19B", "\uF19B"],
+        list: ["\uECD9", "\uECD7"],
+        grid: ["\uF462", "\uF466"],
+        search: ["\uF68F", "\uF699"],
+        rename: ["\uF669", "\uF673"],
+        back: ["\uF15B", "\uF15B"],
+        menu: ["\uF560", "\uF56A"]
     })
 }

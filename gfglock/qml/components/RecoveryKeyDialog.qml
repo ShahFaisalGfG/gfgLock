@@ -68,11 +68,11 @@ AppDialog {
                 anchors.margins: Theme.spaceMd
                 textFormat: Text.PlainText
                 text: dialog.key
-                font.family: "Cascadia Mono, Consolas"
+                font.family: Theme.fontFamilyFixed
                 font.pixelSize: Theme.fontSubtitle
                 font.letterSpacing: 1
                 color: Theme.text
-                wrapMode: Text.WrapAnywhere
+                wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Recovery key " + dialog.key.split("").join(" ")
@@ -85,7 +85,7 @@ AppDialog {
                 kind: "primary"
                 text: "Save recovery key"
                 iconName: "save"
-                toolTipText: "Save it as a text file in Documents and show it in File Explorer"
+                toolTipText: "Save it as a text file in Documents and show it in " + appController.fileManager
                 onClicked: dialog.savedPath = vaultsController.saveRecoveryKey(dialog.vaultId)
             }
             AppButton {

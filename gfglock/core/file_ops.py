@@ -28,16 +28,15 @@
 
 from __future__ import annotations
 
-import ctypes
 import os
 import re
 import shutil
 import time
 import unicodedata
 from collections.abc import Iterable
-from ctypes import wintypes
 from secrets import token_hex
 
+from gfglock import system
 from gfglock.core import format_v2, native_bridge, py_cipher, reasons
 from gfglock.core.format_v2 import ENGINE_STOPPED, FormatError, KeyRing
 from gfglock.core.py_cipher import ProgressFn, StopToken
@@ -60,38 +59,16 @@ TEMP_SUFFIX = ".gfgpart"
 _TEMP_NAME = re.compile(r"\.[0-9a-f]{16}\.gfgpart", re.IGNORECASE)
 # A name made by Hide file names: when it was encrypted and 8 random hex digits, maybe " (2)".
 _HIDDEN_NAME = re.compile(r"\d{14}_[0-9a-f]{8}(?: \(\d+\))?", re.IGNORECASE)
-_ZONE_STREAM = ":Zone.Identifier"
-_MAX_NAME_LENGTH = 255  # UTF-16 code units in one NTFS name
+_MAX_NAME_LENGTH = 255  # as system.name_length counts it
 _MAX_UNIQUE_ATTEMPTS = 10_000
-_INVALID_NAME_CHARS = frozenset('<>:"/\\|?*')
 # Zero-width non-joiner and joiner are format characters that Persian, Urdu and Hindi names and
 # emoji sequences need; every other format character (bidi overrides such as U+202E) is refused.
 _ALLOWED_FORMAT_CHARS = frozenset("‌‍")
-_RESERVED_NAMES = frozenset(
-    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"]
-    + [f"{port}{digit}" for port in ("COM", "LPT") for digit in "0123456789¹²³"]
-)
 # Left free on a drive beyond an output, for the file system's own bookkeeping.
 SPACE_MARGIN = 16 * 1024 * 1024
 
 # The reason of a file a stop token ended: it stays as it was, so a later run should process it.
 STOPPED_REASON = reasons.text(reasons.STOPPED)
-
-# Opening a file for DELETE fails at once when another program has it open without letting others
-# delete it (Word, a video player), which is what would stop the original being removed later.
-_DELETE = 0x00010000
-_SHARE_ALL = 0x00000007  # read, write, and delete
-_OPEN_EXISTING = 3
-_FLAG_OPEN_REPARSE_POINT = 0x00200000
-_INVALID_HANDLE = wintypes.HANDLE(-1).value
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_CreateFileW = _kernel32.CreateFileW
-_CreateFileW.restype = wintypes.HANDLE
-_CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
-                         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-_CloseHandle = _kernel32.CloseHandle
-_CloseHandle.restype = wintypes.BOOL
-_CloseHandle.argtypes = [wintypes.HANDLE]
 
 
 class _OperationError(Exception):
@@ -186,8 +163,9 @@ def encrypt_file(
             if os.path.getsize(path) != source.st_size:
                 raise _OperationError(reasons.CHANGED)
             _raise_short_write(folder, expected, "the encrypted file is incomplete")
+        system.keep_rights(path, temp)
         _flush_to_disk(temp)
-        _copy_zone_mark(path, temp)  # so the restored file is marked as downloaded again
+        system.copy_download_mark(path, temp)  # so the restored file is marked as downloaded again
         final = _move_to_unique_name(temp, folder, target)
         temp = None
         _confirm_unchanged(path, source, final)
@@ -239,8 +217,9 @@ def decrypt_file(
             name, expected = _open_v1(legacy, path, temp, keys.password, source.st_size, read_size, progress, stop)
         if os.path.getsize(temp) != expected:  # an engine fault must never cost the encrypted file
             _raise_short_write(folder, expected, "the decrypted file is incomplete")
+        system.keep_rights(path, temp)
         _flush_to_disk(temp)
-        _copy_zone_mark(path, temp)  # before the time: writing a stream updates the modification time
+        system.copy_download_mark(path, temp)  # before the time: writing a stream updates the modification time
         if mtime_ns is not None:
             _restore_mtime(temp, mtime_ns)
         final = _move_to_unique_name(temp, folder, name)
@@ -352,28 +331,40 @@ def remove_stale_temps(folders: Iterable[str]) -> int:
 
 
 def safe_original_name(raw: bytes) -> str | None:
-    """Return the stored file name if it is a single, ordinary Windows file name, else None.
+    """Return the stored file name if it is a single, ordinary file name here, else None.
 
     Rejects anything that could escape the folder, reach something other than a plain file, or
-    disguise the name: path separators, drive letters and NTFS streams (':'), device names such as
-    NUL, COM1, COM¹ or CONIN$, '.'/'..', control and invisible format characters (such as U+202E),
-    trailing dots or spaces, names over 255 UTF-16 units, and invalid UTF-8.
+    disguise the name: path separators, '.'/'..', control and invisible format characters (such as
+    U+202E), names over the 255 limit, and invalid UTF-8. On Windows also drive letters and NTFS
+    streams (':'), device names such as NUL, COM1, COM¹ or CONIN$, and trailing dots or spaces.
     """
     try:
         name = raw.decode("utf-8")
     except UnicodeDecodeError:
         return None
-    if not name or _utf16_length(name) > _MAX_NAME_LENGTH or name in (".", ".."):
+    if not name or system.name_length(name) > _MAX_NAME_LENGTH or name in (".", ".."):
         return None
-    if any(ch in _INVALID_NAME_CHARS or ord(ch) < 32 or _is_hidden_format(ch) for ch in name):
-        return None
-    if name[-1] in " .":
-        return None
-    if name.split(".")[0].rstrip(" ").upper() in _RESERVED_NAMES:
+    if system.name_problem(name) or any(ord(ch) < 32 or _is_hidden_format(ch) for ch in name):
         return None
     if name.lower().endswith(TEMP_SUFFIX):  # remove_stale_temps would delete it on the next run
         return None
     return name
+
+
+def restored_name(raw: bytes) -> str:
+    """The stored file name, changed where this system can't have it or it isn't safe: "a:b.txt" from
+    Linux becomes "a_b.txt" on Windows. Always a name safe_original_name() accepts."""
+    name = safe_original_name(raw)
+    if name is not None:
+        return name
+    name = "".join("_" if ord(ch) < 32 or _is_hidden_format(ch) else ch for ch in raw.decode("utf-8", "replace"))
+    stem, ext = os.path.splitext(system.clean_name(name))
+    if ext.lower() == TEMP_SUFFIX:
+        ext += "_"
+    while stem and system.name_length(stem + ext) > _MAX_NAME_LENGTH:
+        stem, ext = (stem[:-1], ext) if len(stem) > 1 else (ext, "")
+    name = system.clean_name(stem + ext)
+    return name if safe_original_name(name.encode("utf-8")) == name else "Restored file"
 
 
 def unique_path(folder: str, name: str) -> str:
@@ -418,7 +409,7 @@ def _seal(path: str, temp: str, header: format_v2.Header, key: bytes, metadata: 
 
 def _open_v2(prefix: bytes, path: str, temp: str, keys: KeyRing, size: int, read_size: int,
              progress: ProgressFn, stop: StopToken | None) -> tuple[str, int, int]:
-    """Decrypt a v2 file of `size` bytes into temp; return its stored name (validated), modification
+    """Decrypt a v2 file of `size` bytes into temp; return its stored name (made safe), modification
     time, and the size the decrypted data must have."""
     header = format_v2.parse_header(prefix)
     body = size - format_v2.HEADER_SIZE
@@ -429,27 +420,21 @@ def _open_v2(prefix: bytes, path: str, temp: str, keys: KeyRing, size: int, read
                                  header.nonce_prefix, header.chunk_size, read_size, stop, progress)
     _check_engine(ok, error, folder=os.path.dirname(temp), expected=plaintext)
     raw_name, mtime_ns = format_v2.unpack_metadata(metadata)
-    name = safe_original_name(raw_name)
-    if name is None:
-        raise _OperationError(reasons.UNSAFE_NAME)
-    return name, mtime_ns, plaintext - len(metadata)
+    return restored_name(raw_name), mtime_ns, plaintext - len(metadata)
 
 
 def _open_v1(algorithm: str, path: str, temp: str, password: str, size: int, read_size: int,
              progress: ProgressFn, stop: StopToken | None) -> tuple[str, int]:
     """Decrypt a v1 file (gfgLock 3.1 and older) of `size` bytes into temp; return its stored name
-    (validated) and the size the decrypted data must have."""
+    (made safe) and the size the decrypted data must have."""
     opener = native_bridge.decrypt_file_v1 if _native_for(path, temp) else py_cipher.decrypt_stream_v1
     ok, error, raw_name = opener(algorithm, path, temp, password, read_size, stop, progress)
     _check_engine(ok, error, folder=os.path.dirname(temp), expected=size)
-    name = safe_original_name(raw_name)
-    if name is None:
-        # CFB has no authentication, so an unreadable name almost always means a wrong
-        # password; the decrypted bytes are garbage and must not replace the encrypted file.
-        if algorithm == "cfb":
-            raise _OperationError(reasons.WRONG_PASSWORD, "wrong password or the file is corrupted")
-        raise _OperationError(reasons.UNSAFE_NAME)
-    return name, size - py_cipher.v1_overhead(algorithm) - len(raw_name) - 1  # the name ends with a NUL
+    # CFB has no authentication, so an unreadable name almost always means a wrong
+    # password; the decrypted bytes are garbage and must not replace the encrypted file.
+    if algorithm == "cfb" and safe_original_name(raw_name) is None:
+        raise _OperationError(reasons.WRONG_PASSWORD, "wrong password or the file is corrupted")
+    return restored_name(raw_name), size - py_cipher.v1_overhead(algorithm) - len(raw_name) - 1  # the name ends with a NUL
 
 
 def _native_for(*paths: str) -> bool:
@@ -518,13 +503,8 @@ def _check_names(name: str, target: str, hidden: bool) -> None:
     """Fail before any work when the name couldn't be restored on decrypt, or the encrypted name is too long."""
     if safe_original_name(name.encode("utf-8", "surrogatepass")) != name:
         raise _OperationError(reasons.NAME_NOT_RESTORABLE)
-    if not hidden and _utf16_length(target) > _MAX_NAME_LENGTH:
+    if not hidden and system.name_length(target) > _MAX_NAME_LENGTH:
         raise _OperationError(reasons.NAME_TOO_LONG)
-
-
-def _utf16_length(name: str) -> int:
-    """Length of a name in UTF-16 code units, the unit of the NTFS 255-character limit."""
-    return len(name.encode("utf-16-le", "surrogatepass")) // 2
 
 
 def _is_hidden_format(ch: str) -> bool:
@@ -537,14 +517,12 @@ def _check_removable(path: str) -> None:
     program that doesn't let others delete it, or Windows denies deleting it."""
     if not os.access(path, os.W_OK):
         raise _OperationError(reasons.READ_ONLY)
-    handle = _CreateFileW(path, _DELETE, _SHARE_ALL, None, _OPEN_EXISTING, _FLAG_OPEN_REPARSE_POINT, None)
-    if handle in (None, 0, _INVALID_HANDLE):
-        error = ctypes.WinError(ctypes.get_last_error())
+    try:
+        system.check_removable(path)
+    except OSError as error:  # any other reason shows up when the file is read
         category = reasons.categorize(error)
         if category in (reasons.IN_USE, reasons.ACCESS_DENIED):
-            raise _OperationError(category, f"the original can't be deleted: {error.strerror}")
-        return  # anything else shows up, with its own reason, when the file is read
-    _CloseHandle(handle)
+            raise _OperationError(category, f"the original can't be deleted: {error.strerror}") from error
 
 
 def _is_own_name(path: str, name: str) -> bool:
@@ -605,7 +583,7 @@ def _create_temp(folder: str) -> str:
     for _ in range(100):
         path = os.path.join(folder, f".{token_hex(8)}{TEMP_SUFFIX}")
         try:
-            os.close(os.open(path, flags))
+            os.close(os.open(path, flags, 0o600))
             return path
         except FileExistsError:
             continue
@@ -616,23 +594,6 @@ def _flush_to_disk(path: str) -> None:
     """Force the file's data out of the OS cache so a power cut can't lose it after the source is gone."""
     with open(path, "rb+") as fh:
         os.fsync(fh.fileno())
-
-
-def _copy_zone_mark(source: str, target: str) -> None:
-    """Copy the source's Mark of the Web (its Zone.Identifier stream), so a downloaded file stays marked."""
-    try:
-        with open(source + _ZONE_STREAM, "rb") as fh:
-            mark = fh.read()
-    except FileNotFoundError:  # the usual case: the file was not downloaded
-        return
-    except OSError as error:
-        safe_print(f"Could not read the Zone.Identifier stream of {source}: {error}")
-        return
-    try:
-        with open(target + _ZONE_STREAM, "wb") as fh:
-            fh.write(mark)
-    except OSError as error:
-        safe_print(f"Could not copy the Zone.Identifier stream to {target}: {error}")
 
 
 def _restore_mtime(path: str, mtime_ns: int) -> None:
@@ -648,7 +609,8 @@ def _move_to_unique_name(temp: str, folder: str, name: str) -> str:
     for _ in range(_MAX_UNIQUE_ATTEMPTS):
         target = unique_path(folder, name)
         try:
-            os.rename(temp, target)  # never replaces an existing file on Windows
+            system.rename_new(temp, target)
+            system.sync_folder(folder)
             return target
         except FileExistsError:
             continue

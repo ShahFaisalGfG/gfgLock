@@ -52,6 +52,16 @@ application; Windows 10 and later include the Universal C Runtime. Python's lice
 describes the conditions for the copies that come with Python. The Explorer shell extension
 `gfglock_shell.dll` links the C runtime statically and needs none of these files.
 
+## Libraries in the Linux packages
+
+The AppImage and the `.deb` carry the same components, built for Linux, and these libraries from
+Ubuntu 22.04, each with its licence in `licenses/Linux`: OpenSSL 3.0, the X11 and XCB client
+libraries, xkbcommon, MIT Kerberos, PCRE and PCRE2, libpng, Brotli, zstd, LZ4, liblzma, bzip2,
+libffi, libbsd, libmd, and keyutils. They are under permissive licences, apart from keyutils
+(LGPL 2.1 or later), which is a separate file that can be replaced. The AppImage starts with
+AppImage's own runtime (MIT), which contains libfuse (LGPL 2.1), squashfuse (BSD 2-Clause), zstd
+(BSD), zlib, and musl (MIT).
+
 ## Bundled DLLs
 
 Every DLL and Python extension module the app bundle ships, by component.

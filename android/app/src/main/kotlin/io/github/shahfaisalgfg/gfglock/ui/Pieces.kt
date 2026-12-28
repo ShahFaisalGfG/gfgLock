@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgTextField
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.TintedCard
@@ -56,7 +57,7 @@ fun PasswordField(
         visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { shown = !shown }) {
-                Icon(icon(if (shown) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                Icon(if (shown) GfgIcons.Hidden else GfgIcons.Visible,
                     contentDescription = stringResource(if (shown) R.string.hide_password else R.string.show_password))
             }
         },

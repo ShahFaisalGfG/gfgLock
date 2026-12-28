@@ -18,7 +18,7 @@ All under the Apache License 2.0:
 - AndroidX graphics-shapes (the morphing loader) and Palette (picture colours)
 - [Haze](https://github.com/chrisbanes/haze) 1.7.2 (frosted glass)
 - Kotlin and kotlinx.coroutines
-- [Material Design icons](https://github.com/google/material-design-icons) (the vector icons in `app/src/main/res/drawable/ic_*.xml`)
+- [Material Design icons](https://github.com/google/material-design-icons) (some of the vector icons in `app/src/main/res/drawable`; the others are drawn for the gfgRoyal apps)
 
 ## Font
 

@@ -23,18 +23,17 @@ One object per line, each with an `event` field. The last line is always a `done
 |---|---|
 | `wrong_password` | Wrong password, or the file is damaged. Nothing changed. |
 | `in_use` | Another program has the file open. |
-| `access_denied` | Windows denied access to the file or its folder. |
+| `access_denied` | The system denied access to the file or its folder. |
 | `read_only` | The file is marked read-only. |
 | `disk_full` | The drive filled up; the run stops the remaining files. |
 | `damaged` | The file is damaged, or gfgLock didn't make it. |
 | `newer_version` | A newer gfgLock made the file; update gfgLock. |
 | `not_found` | The file was moved or deleted. |
 | `changed` | Another program changed the file while it was read. |
-| `unsafe_name` | The name stored in the file isn't a safe Windows name. |
 | `name_not_restorable` | The file's name couldn't be restored on decrypt; rename it first. |
 | `name_too_long` | The encrypted name would be too long; use `--hide-names` or shorten it. |
 | `too_large` | The file is too large for the format. |
-| `io_error` | Windows couldn't read or write the file. |
+| `io_error` | The system couldn't read or write the file. |
 | `unknown` | Something else; `--verbose` shows the engine's text. |
 | `already_encrypted`, `not_encrypted`, `link`, `hard_link`, `temp_file` | Skipped on purpose. |
 | `stopped` | Ctrl+C or a full drive ended the file before it finished; it is unchanged. |

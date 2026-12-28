@@ -40,8 +40,9 @@ class TestGetDefaultSettings:
         assert defaults["advanced"]["encryption_mode"] == "aes256_gcm"
         assert defaults["advanced"]["enable_logs"] is False
         assert defaults["theme"] == "system"
-        assert defaults["vaults"] == {"open_mode": "drive", "auto_lock_minutes": 60, "lock_on_session": True,
-                                      "drive_letter": "V"}
+        assert defaults["vaults"] == {"auto_lock_minutes": 60, "lock_on_session": True,
+                                      "drive_letter": "V", "remove_originals": True, "sort": "name",
+                                      "grid": False, "show_hidden": False, "list_grid": False}
 
     def test_updates_are_checked_and_installed_by_default(self):
         """Both update switches start on; Preferences can turn either off."""

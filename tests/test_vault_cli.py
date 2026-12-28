@@ -1,5 +1,6 @@
 """`gfglock vault ...`: making a vault, adding to it without the password, and reading it back."""
 
+import io
 import json
 from pathlib import Path
 
@@ -95,6 +96,14 @@ def test_the_recovery_key_can_go_to_a_file_instead_of_the_screen(capsys, tmp_pat
     assert code == 0 and "recovery_key" not in made and "Recovery key: " in key_file.read_text(encoding="utf-8")
 
 
+def test_no_vault_is_made_when_its_recovery_key_cant_be_saved(capsys, tmp_path) -> None:
+    kept = tmp_path / "key.txt"
+    kept.write_text("another vault's key")
+    code, _result = run(capsys, "vault", "create", "V", "--folder", str(tmp_path / "V"), "--password-env", "VAULT_PW",
+                        "--recovery-key-file", str(kept), "--json")
+    assert code == 1 and not (tmp_path / "V").exists() and kept.read_text() == "another vault's key"
+
+
 def test_unlock_hands_the_vault_to_the_window(capsys, tmp_path, monkeypatch) -> None:
     launched: list[list[str]] = []
     monkeypatch.setattr(cli_vaults, "_launch_window", launched.append)
@@ -116,9 +125,115 @@ def test_unlock_with_a_password_goes_to_the_running_window_and_lock_says_when_no
     _code, made = run(capsys, "vault", "create", "V", "--folder", str(tmp_path / "V"), "--password-env", "VAULT_PW", "--json")
     code, result = run(capsys, "vault", "unlock", "V", "--password-env", "VAULT_PW", "--json")
     assert code == 0 and result["drive"] == "V:" and result["message"] == "V: Open as V:"
-    assert asked[0] == ({"action": "unlock", "vault_id": made["vault_id"], "password": "pw-for-the-vault-1"}, True)
+    assert asked[0] == ({"action": "unlock", "vault_id": made["vault_id"], "password": "pw-for-the-vault-1",
+                         "share_with": 0}, True)
+    run(capsys, "vault", "unlock", "V", "--password-env", "VAULT_PW", "--share-with", "41", "--json")
+    assert asked[1][0]["share_with"] == 41
     code, result = run(capsys, "vault", "lock", "--all", "--json")
     assert code == 0 and "isn't running" in result["message"] and asked[-1][1] is False
+
+
+def test_sharing_a_file_asks_the_window_and_says_why_it_cannot(capsys, tmp_path, monkeypatch) -> None:
+    asked: list[dict] = []
+    answers = [{"ok": True, "path": "C:\\m\\a.txt", "message": "Other programs can open a.txt."},
+               {"ok": False, "error": "not_allowed", "message": "No."}]
+    monkeypatch.setattr(cli_vaults, "_ask_window", lambda request, start: asked.append(request) or answers.pop(0))
+    _code, made = run(capsys, "vault", "create", "V", "--folder", str(tmp_path / "V"), "--password-env", "VAULT_PW", "--json")
+    code, result = run(capsys, "vault", "share", "V", "a.txt", "--json")
+    assert code == 0 and result["path"] == "C:\\m\\a.txt"
+    assert asked == [{"action": "share", "vault_id": made["vault_id"], "item": "a.txt"}]
+    assert run(capsys, "vault", "share", "V", "a.txt", "--json")[0] != 0
+
+
+def test_the_list_gives_an_open_vaults_drive_and_asks_the_window_only_then(capsys, tmp_path, monkeypatch) -> None:
+    asked: list[dict] = []
+    _code, made = run(capsys, "vault", "create", "V", "--folder", str(tmp_path / "V"), "--password-env", "VAULT_PW", "--json")
+
+    def window(request, start, wait_s):
+        asked.append(request)
+        assert not start and wait_s < 30
+        return answers.pop(0)
+
+    answers = [{"ok": True, "window": True, "vaults": [{"vault_id": made["vault_id"], "drive": "V:"}]},
+               {"ok": False, "error": "not_running"}]
+    monkeypatch.setattr(cli_vaults, "_ask_window", window)
+    _code, listed = run(capsys, "vault", "list", "--json")
+    assert listed["vaults"][0]["drive"] == "" and asked == [] and not listed["window"] and listed["can_mount"] == listed["winfsp"]
+    monkeypatch.setattr(cli_vaults.locks, "vault_held", lambda _vault_id: True)
+    assert cli.run(["vault", "list"]) == 0 and "(open as V:, sealed)" in capsys.readouterr().out
+    _code, listed = run(capsys, "vault", "list", "--json")
+    assert listed["vaults"][0]["open"] and listed["vaults"][0]["drive"] == ""
+    assert asked == [{"action": "status"}] * 2
+
+
+@pytest.fixture
+def no_window(monkeypatch) -> list[dict]:
+    """No gfgLock is running; what it was asked is noted."""
+    asked: list[dict] = []
+
+    def window(request, start=False, wait_s=0.0):
+        asked.append(request)
+        return {"ok": False, "error": "not_running", "message": "gfgLock isn't running."}
+
+    monkeypatch.setattr(cli_vaults, "_ask_window", window)
+    return asked
+
+
+def _made(capsys, tmp_path, *more: str) -> dict:
+    return run(capsys, "vault", "create", "V", "--folder", str(tmp_path / "V"), "--password-env", "VAULT_PW", "--json", *more)[1]
+
+
+def test_a_vaults_settings_change_in_the_list(capsys, tmp_path, no_window) -> None:
+    made = _made(capsys, tmp_path)
+    assert run(capsys, "vault", "set", "V", "--auto-lock", "30", "--show-drive", "on", "--close-files", "on",
+               "--app-changes", "on", "--json")[0] == 0
+    row = run(capsys, "vault", "list", "--json")[1]["vaults"][0]
+    assert (row["auto_lock_minutes"], row["show_drive"], row["close_files"], row["app_changes"]) == (30, True, True, True)
+    assert run(capsys, "vault", "set", "V", "--auto-lock", "default", "--json")[0] == 0
+    assert run(capsys, "vault", "list", "--json")[1]["vaults"][0]["auto_lock_minutes"] == -1
+    assert run(capsys, "vault", "set", "V", "--json")[0] == cli_vaults.EXIT_INVALID
+    code, result = run(capsys, "vault", "set", "V", "--takes-locked-files", "on", "--json")
+    assert code == cli_vaults.EXIT_FAILED and result["message"] == "Unlock the vault first."
+    assert {"action": "kind", "vault_id": made["vault_id"], "on": True} in no_window
+
+
+def test_a_password_changes_and_a_recovery_key_sets_a_new_one(capsys, tmp_path, monkeypatch, no_window) -> None:
+    key = _made(capsys, tmp_path)["recovery_key"]
+
+    def change(action: str, *lines: str) -> tuple[int, dict]:
+        monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
+        return run(capsys, "vault", action, "V", "--password-stdin", "--json")
+
+    def opens(password: str) -> bool:
+        monkeypatch.setenv("VAULT_PW", password)
+        return run(capsys, "vault", "check", "V", "--password-env", "VAULT_PW", "--json")[0] == 0
+
+    assert change("password", "not it", "another-pw-2")[1]["message"] == "Wrong password."
+    assert change("password", "pw-for-the-vault-1", "another-pw-2")[0] == 0 and opens("another-pw-2")
+    code, result = change("recover", key, "third-pw-3")
+    assert code == 0 and result["recovery_key"] != key and opens("third-pw-3") and not opens("another-pw-2")
+    assert change("recover", key, "fourth-pw-4")[0] != 0  # the old key stopped working
+
+
+def test_a_vault_leaves_the_list_comes_back_and_goes_to_the_recycle_bin(capsys, tmp_path, monkeypatch, no_window) -> None:
+    made, binned = _made(capsys, tmp_path), []
+    monkeypatch.setattr(cli_vaults.recycle, "to_recycle_bin", lambda folder: binned.append(folder) or True)
+    assert run(capsys, "vault", "unregister", "V", "--json")[0] == 0 and (tmp_path / "V").is_dir()
+    assert run(capsys, "vault", "list", "--json")[1]["vaults"] == []
+    assert run(capsys, "vault", "register", str(tmp_path / "V"), "--json")[1]["vault_id"] == made["vault_id"]
+    monkeypatch.setattr(cli_vaults.locks, "vault_held", lambda _vault_id: True)
+    assert "still open" in run(capsys, "vault", "delete", made["vault_id"], "--json")[1]["message"] and binned == []
+    monkeypatch.setattr(cli_vaults.locks, "vault_held", lambda _vault_id: False)
+    assert run(capsys, "vault", "delete", made["vault_id"], "--json")[0] == 0 and binned == [(tmp_path / "V").resolve()]
+    assert run(capsys, "vault", "list", "--json")[1]["vaults"] == []
+
+
+def test_a_listed_folder_that_isnt_a_vault_is_never_deleted(capsys, tmp_path, monkeypatch, no_window) -> None:
+    _made(capsys, tmp_path)
+    monkeypatch.setattr(cli_vaults.recycle, "to_recycle_bin", lambda _folder: pytest.fail("moved a folder that isn't a vault"))
+    for name in ("vault.gfgv", "vault.gfgv.copy"):
+        (tmp_path / "V" / name).unlink()
+    assert run(capsys, "vault", "delete", "V", "--json")[0] == cli_vaults.EXIT_INVALID
 
 
 def test_check_tries_only_the_password(capsys, tmp_path) -> None:

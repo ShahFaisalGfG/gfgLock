@@ -83,6 +83,16 @@ class InteropWriterTest {
         rekeyed.close()
         vaults.add(vaultManifest("vaults/rekeyed", "new pw", rekeyedRecovery, 0, contents = mapOf("a.txt" to Vectors.pattern("vault rekeyed", 3))))
 
+        // A vault whose last save was cut off halfway: the desktop puts the old file back.
+        val cutFolder = File(out, "vaults/cutoff")
+        val (cut, cutRecovery) = Vault.create(cutFolder, "Cut off", "cut pw", BouncyCastleArgon2, fast)
+        cut.addFile(ByteArrayInputStream(Vectors.pattern("vault report", 150_000)), "report.bin", 1, 1)
+        cut.close()
+        val again = Vault.open(cutFolder).unlock("cut pw", BouncyCastleArgon2)
+        again.openFile("report.bin", writable = true).write(60_000, Vectors.pattern("half of a save", 100_000)) // no close()
+        vaults.add(vaultManifest("vaults/cutoff", "cut pw", cutRecovery, 0,
+            contents = mapOf("report.bin" to Vectors.pattern("vault report", 150_000))))
+
         File(out, "manifest.json").writeText(PyJson.dumpsIndented(linkedMapOf("files" to files, "vaults" to vaults)))
     }
 

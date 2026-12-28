@@ -1,25 +1,13 @@
-# run_status.py - what Windows shows and does while files are encrypted or decrypted: the run's progress
+# run_status.py - what the system shows and does while files are encrypted or decrypted: the run's progress
 # on the taskbar button, and no sleep until it ends (the screen can still turn off)
 
 from __future__ import annotations
 
-import ctypes
-import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
 from gfglock.services.taskbar import NORMAL, TaskbarProgress
-
-_ES_CONTINUOUS = 0x80000000
-_ES_SYSTEM_REQUIRED = 0x00000001
-
-
-def keep_awake(on: bool) -> None:
-    """Stop Windows from sleeping on its own, or let it again."""
-    if sys.platform != "win32":
-        return
-    flags = _ES_CONTINUOUS | (_ES_SYSTEM_REQUIRED if on else 0)
-    ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(flags))
+from gfglock.system.desktop import keep_awake
 
 
 class RunStatus:
@@ -50,7 +38,7 @@ class RunStatus:
             self._taskbar.update(None)
 
     def close(self) -> None:
-        """Let Windows sleep again and clear the taskbar button."""
+        """Let the PC sleep again and clear the taskbar button."""
         if self._running:
             self._running = False
             self._awake(False)

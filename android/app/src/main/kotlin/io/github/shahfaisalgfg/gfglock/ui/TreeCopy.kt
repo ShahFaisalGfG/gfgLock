@@ -19,7 +19,7 @@ class TreeCopy(private val resolver: ContentResolver) {
     /** Copy the picked folder (which must hold a vault) into [target]. */
     fun copyIn(tree: Uri, target: File) {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
-        if (children(tree, rootId).none { !it.isDir && it.name == VaultHeader.VAULT_FILE }) {
+        if (children(tree, rootId).none { !it.isDir && it.name in VaultHeader.NAMES }) {
             throw VaultException("that folder isn't a vault: it has no ${VaultHeader.VAULT_FILE}")
         }
         copyFolderIn(tree, rootId, target)

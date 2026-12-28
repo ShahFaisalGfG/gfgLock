@@ -37,17 +37,19 @@ Preferences are saved in `%APPDATA%\gfgLock` (the portable exe: the `gfgLock dat
 
 | Setting | Key | Default | Description |
 |---|---|---|---|
-| **Vaults open** | `vaults.open_mode` | As a drive (`drive`) | **As a drive** (needs WinFsp; the default) or **With temporary copies** (`copies`). Each vault can choose for itself |
-| **Drive letter** | `vaults.drive_letter` | V | The letter a vault tries first (V: by default); the next free one is used when it is taken |
-| **WinFsp** | | | Whether it is installed, with **Install WinFsp** when it isn't |
+| **Drive letter** | `vaults.drive_letter` | V | The letter a vault with **Show as a drive** on tries first (V: by default); the next free one is used when it is taken. On Linux such a vault shows in `~/gfgLock` instead |
+| **WinFsp** | | | Whether it is installed, with **Install WinFsp** when it isn't (Windows only; on Linux vaults use FUSE 3) |
 | **Auto-lock** | `vaults.auto_lock_minutes` | 60 | Minutes without use before an open vault locks: 5, 15, 30, 60 (default), or 120, or never (`0`) |
-| **Lock with Windows** | `vaults.lock_on_session` | On | Lock every vault when Windows locks, sleeps, or signs out (on by default) |
+| **Remove originals** | `vaults.remove_originals` | On | Files and folders added to a vault go to the Recycle Bin once they are in it. One that changed meanwhile, or a folder with links or another vault in it, stays |
+| **Lock with Windows** (**Lock with the screen** on Linux) | `vaults.lock_on_session` | On | Lock every vault when Windows locks, sleeps, or signs out (on by default) |
+| List or grid of vaults | `vaults.list_grid` | off | The vaults show as a grid of cards, as last chosen above them |
+| Sort, view, and hidden files | `vaults.sort`, `vaults.grid`, `vaults.show_hidden` | `name`, off, off | How an open vault's files are listed, as last chosen above the list: by `name`, `date`, or `size`; as a grid; hidden files too |
 
 ## Logs
 
 | Setting | Key | Default | Description |
 |---|---|---|---|
-| **Keep logs** / **What to log** | `advanced.enable_logs`, `advanced.log_level` | Off; errors only (`critical`) | Write log files with errors only, or every file processed (`all`). Logs list file names, never passwords; with **Hide file names** on they don't record the original names of encrypted files. Each log keeps up to 5 MB plus one older copy |
+| **Keep logs** / **What to log** | `advanced.enable_logs`, `advanced.log_level` | Off; errors only (`critical`) | Write log files with errors only, or every file processed (`all`). Logs list file names, never passwords; with **Hide file names** on they don't record the original names of encrypted files, and they never name a vault or a file in one. Each log keeps up to 5 MB plus one older copy |
 | **Open logs folder** / **Clear logs** | | | Show the log files in File Explorer, or empty them |
 
 Logs are saved to `%APPDATA%\gfgLock\logs\` (the portable exe: `gfgLock data\logs\` beside it).

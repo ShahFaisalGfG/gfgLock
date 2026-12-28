@@ -1,20 +1,26 @@
 """Named mutexes shared by the window and the command line (core/locks.py)."""
 
 import ctypes
+import os
 import subprocess
 import sys
 import textwrap
 import uuid
 from ctypes import wintypes
 
+import pytest
+
 from gfglock.core import locks
+
+if sys.platform == "win32":
+    from gfglock.system import windows
 
 
 class TestFolderClaims:
     def test_a_folder_is_free_once_and_claimed_while_held(self, tmp_path):
         with locks.claim_folders([str(tmp_path)]) as first:
             assert first == [str(tmp_path)]
-            with locks.claim_folders([str(tmp_path).upper() + "\\"]) as second:
+            with locks.claim_folders([str(tmp_path).upper() + "\\" if sys.platform == "win32" else f"{tmp_path}/."]) as second:
                 assert second == []  # the same folder in another spelling
         with locks.claim_folders([str(tmp_path)]) as again:
             assert again == [str(tmp_path)]  # released when the first run ended
@@ -41,16 +47,17 @@ class TestFolderClaims:
 
     def test_names_depend_only_on_the_folder(self, tmp_path):
         name = locks.folder_claim_name(str(tmp_path))
-        assert name.startswith("Local\\gfgLock-folder-") and "\\" not in name[len("Local\\"):]
-        assert name == locks.folder_claim_name(str(tmp_path) + "\\") != locks.folder_claim_name(str(tmp_path / "x"))
+        assert name.startswith("gfgLock-folder-") and not set("\\/") & set(name)
+        assert name == locks.folder_claim_name(str(tmp_path) + os.sep) != locks.folder_claim_name(str(tmp_path / "x"))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the installers are for Windows")
 class TestAppMutexes:
     def test_app_mutexes_exist_for_the_installers(self, monkeypatch):
         names = (f"gfgLockTestMutex-{uuid.uuid4().hex}", f"Global\\gfgLockTestMutex-{uuid.uuid4().hex}")
         held: list[int] = []
-        monkeypatch.setattr(locks, "APP_MUTEXES", names)
-        monkeypatch.setattr(locks, "_app_mutexes", held)
+        monkeypatch.setattr(windows, "APP_MUTEXES", names)
+        monkeypatch.setattr(windows, "_app_mutexes", held)
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenMutexW.restype = wintypes.HANDLE
         kernel32.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
@@ -69,8 +76,8 @@ class TestAppMutexes:
         names = (f"gfgLockTestMutex-{uuid.uuid4().hex}",)
         held: list[int] = []
         logged: list[str] = []
-        monkeypatch.setattr(locks, "APP_MUTEXES", names)
-        monkeypatch.setattr(locks, "_app_mutexes", held)
+        monkeypatch.setattr(windows, "APP_MUTEXES", names)
+        monkeypatch.setattr(windows, "_app_mutexes", held)
         monkeypatch.setattr(locks, "write_log", lambda message, *args, **kwargs: logged.append(message))
         try:
             locks.hold_app_mutexes()

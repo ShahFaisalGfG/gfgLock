@@ -20,14 +20,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** A file as another app can read it. */
-class OpenFile(val uri: Uri, val name: String)
+/** A file as another app can read it and, when [writable], change it. */
+class OpenFile(val uri: Uri, val name: String, val writable: Boolean = false)
 
 /** An app that opens files, known by its [key]: a package for Media Downloader's players, an activity for the rest. */
 class OpenerApp(val key: String, val packageName: String, val label: String, val icon: Drawable)
 
-/** A question for [OpenWithSheet]: which app opens files of this [type]; [file] then opens in it, with [all] around it. */
-class OpenRequest(val type: String, val file: OpenFile? = null, val all: List<OpenFile> = emptyList(), val keepReading: Boolean = false) {
+/**
+ * A question for [OpenWithSheet]: which app opens files of this [type]; [file] then opens in it, with [all] around it.
+ * [once] when the user asked for another app this time, which leaves the one chosen for the type alone.
+ */
+class OpenRequest(
+    val type: String,
+    val file: OpenFile? = null,
+    val all: List<OpenFile> = emptyList(),
+    val keepReading: Boolean = false,
+    val once: Boolean = false,
+) {
     /** The name to look up apps for. */
     val name: String get() = file?.name ?: OpenType.example(type)
 }
@@ -68,6 +77,13 @@ object Opener {
         }
     }
 
+    /** Ask which app opens [file] this time, whichever one its type has; false when no app can. */
+    fun openWith(context: Context, file: OpenFile, all: List<OpenFile> = listOf(file), keepReading: Boolean = false): Boolean {
+        if (apps(context, file.name).isEmpty()) return false
+        ask(OpenRequest(OpenType.of(file.name), file, all, keepReading, once = true))
+        return true
+    }
+
     /** Open the file of [request] in [app]; false when it can't be started. */
     fun openIn(context: Context, app: OpenerApp, request: OpenRequest): Boolean {
         val file = request.file ?: return false
@@ -96,7 +112,8 @@ object Opener {
     }
 
     private fun view(file: OpenFile) =
-        Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, mimeOf(file.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, mimeOf(file.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            if (file.writable) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
 
     /** Open a web page in the browser; false when there is none. */
     fun browse(context: Context, url: String): Boolean = start(context, Intent(Intent.ACTION_VIEW, url.toUri()))

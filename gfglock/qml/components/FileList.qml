@@ -32,6 +32,7 @@ FocusScope {
     signal clearRequested()
     signal showInFolderRequested(int row)
     signal openRequested(int row)
+    signal openWithRequested(int row)
     signal copyNamesRequested()
     signal copyPathsRequested()
     signal copyResultsRequested()
@@ -354,6 +355,11 @@ FocusScope {
             text: "Open"
             visible: contextMenu.finished && root.opensFiles
             onTriggered: root.openRequested(contextMenu.row)
+        }
+        AppMenuItem {
+            text: "Open with..."
+            visible: appController.onWindows && contextMenu.finished && root.opensFiles
+            onTriggered: root.openWithRequested(contextMenu.row)
         }
         AppMenuItem {
             text: "Show in folder"

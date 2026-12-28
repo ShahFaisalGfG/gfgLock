@@ -1,5 +1,6 @@
 package io.github.shahfaisalgfg.gfglock.browse
 
+import io.github.shahfaisalgfg.gfglock.format.vault.Entry
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -44,6 +45,44 @@ class ListingTest {
         assertEquals(listOf("photo.jpg", "photo.jpg.gfglock"), Listing.arrange(items, SortBy.NAME, Show.ALL, false, " PHOTO ").map { it.name })
         assertTrue(items[3].hidden)
         assertFalse(items[1].isDir || !items[1].encrypted)
+    }
+
+    private val vault = listOf(Entry("Videos", "dir"), Entry("Videos/Trip", "dir"), Entry("Videos/Trip/sea.mp4", "file", "1", 9, 5_000_000),
+        Entry("Videos/a.mp4", "file", "2"), Entry("Videos2", "dir"), Entry("Videos2/b.mp4", "file", "3"), Entry("song.mp3", "file", "4"),
+        Entry("Thumbs.db", "file", "5", attributes = 2))
+
+    private fun inVault(path: String, deep: Boolean = false, kind: FileKind? = null) = Listing.ofVault(vault, path, deep, kind) { it.path }
+
+    @Test
+    fun `a vault's folder shows its own entries, with how many are in each folder`() {
+        val top = inVault("")
+        assertEquals(listOf("Videos", "Videos2", "song.mp3", "Thumbs.db"), top.map { it.name })
+        assertEquals(listOf(2, 1, -1, -1), top.map { it.childCount })
+        assertEquals(listOf("song.mp3"), Listing.arrange(top, SortBy.NAME, Show.ALL, false).filter { !it.isDir }.map { it.name })
+        assertEquals(Item("Videos/Trip/sea.mp4", "sea.mp4", false, 9, 5), inVault("videos/trip").single())
+    }
+
+    @Test
+    fun `a kind and a search reach into the folder's own subfolders only`() {
+        assertEquals(listOf("sea.mp4", "a.mp4"), inVault("Videos", deep = true, kind = FileKind.VIDEO).map { it.name })
+        assertEquals(listOf("sea.mp4", "a.mp4", "b.mp4"), inVault("", deep = true, kind = FileKind.VIDEO).map { it.name })
+        assertEquals(8, inVault("", deep = true).size)
+    }
+
+    @Test
+    fun `what is in a hidden folder is found only when hidden files show`() {
+        val entries = listOf(Entry(".secret", "dir"), Entry(".secret/In", "dir"), Entry(".secret/In/a.mp4", "file", "1"), Entry("b.mp4", "file", "2"))
+        fun videos(path: String, showHidden: Boolean) =
+            Listing.arrange(Listing.ofVault(entries, path, deep = true, FileKind.VIDEO) { it.path }, SortBy.NAME, Show.ALL, showHidden).map { it.name }
+        assertEquals(listOf("b.mp4"), videos("", false))
+        assertEquals(listOf("a.mp4", "b.mp4"), videos("", true))
+        assertEquals(listOf("a.mp4"), videos(".secret", false)) // opened on purpose
+    }
+
+    @Test
+    fun `chosen folders give their files, each once`() {
+        val chosen = vault.filter { it.path in setOf("Videos", "Videos/a.mp4", "song.mp3") }
+        assertEquals(listOf("Videos/Trip/sea.mp4", "Videos/a.mp4", "song.mp3"), Listing.filesOf(vault, chosen).map { it.path })
     }
 
     @Test

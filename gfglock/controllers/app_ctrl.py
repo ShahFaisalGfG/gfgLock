@@ -1,8 +1,6 @@
 # app_ctrl.py - app-wide controller: theme, app information, screens, and start-up notices
 
-import ctypes
 import os
-import winreg
 
 from PySide6.QtCore import Property, QObject, QPoint, QRect, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -11,43 +9,11 @@ from gfglock.config.defaults import AppInfo, UpdateInfo
 from gfglock.core import passwords
 from gfglock.core.file_ops import ENCRYPTED_EXTS
 from gfglock.services import notifier
+from gfglock.system import FILE_MANAGER, ON_WINDOWS, SYSTEM_NAME, TRASH
+from gfglock.system.desktop import animations_on, caps_lock_on, system_theme
 from gfglock.utils.settings import load_settings, take_read_error
 
 _SETTINGS_RESET = "Your preferences file couldn't be read, so the defaults are in use."
-_VK_CAPITAL = 0x14
-# SystemParametersInfoW: whether Windows animates (Settings > Accessibility > Visual effects >
-# Animation effects).
-_SPI_GETCLIENTAREAANIMATION = 0x1042
-
-_user32 = ctypes.WinDLL("user32")
-_GetKeyState = _user32.GetKeyState
-_GetKeyState.argtypes = [ctypes.c_int]
-_GetKeyState.restype = ctypes.c_short
-_SystemParametersInfoW = _user32.SystemParametersInfoW
-_SystemParametersInfoW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
-_SystemParametersInfoW.restype = ctypes.c_int
-
-
-def _detect_system_theme() -> str:
-    """Read Windows registry to determine light or dark mode."""
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-        ) as key:
-            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
-        return "light" if value == 1 else "dark"
-    except OSError:  # the value is missing on some Windows editions; light is Windows' default
-        return "light"
-
-
-def _system_animations() -> bool:
-    """False while Windows' Animation effects setting is off; the app's controls then don't move."""
-    enabled = ctypes.c_int(1)
-    if not _SystemParametersInfoW(_SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(enabled), 0):
-        return True
-    return bool(enabled.value)
-
 
 class AppController(QObject):
     """Exposes app-wide state and actions to QML."""
@@ -66,8 +32,8 @@ class AppController(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         raw = load_settings().get("theme", "system")
-        self._theme = _detect_system_theme() if raw == "system" else raw
-        self._animations = _system_animations()
+        self._theme = system_theme() if raw == "system" else raw
+        self._animations = animations_on()
         self._notifications = notifier.notifications()
 
     # ── Properties ──────────────────────────────────────────────────────────
@@ -79,8 +45,28 @@ class AppController(QObject):
 
     @Property(bool, notify=animationsChanged)
     def animations(self) -> bool:
-        """False while Windows' Animation effects setting is off (Theme.motion follows it)."""
+        """False while the system's animations are turned off (Theme.motion follows it)."""
         return self._animations
+
+    @Property(bool, constant=True)
+    def onWindows(self) -> bool:
+        """True on Windows, for what only one system has."""
+        return ON_WINDOWS
+
+    @Property(str, constant=True)
+    def systemName(self) -> str:
+        """The system as messages name it."""
+        return SYSTEM_NAME
+
+    @Property(str, constant=True)
+    def fileManager(self) -> str:
+        """The system's file manager as messages name it."""
+        return FILE_MANAGER
+
+    @Property(str, constant=True)
+    def trashName(self) -> str:
+        """Where deleted files go."""
+        return TRASH
 
     @Property(str, constant=True)
     def appVersion(self) -> str:
@@ -131,11 +117,11 @@ class AppController(QObject):
 
     @Slot()
     def detectTheme(self) -> None:
-        """Re-detect the theme and Windows' Animation effects setting (a window regained focus, or
+        """Re-detect the theme and the system's animation setting (a window regained focus, or
         Preferences saved a new theme), and say which changed."""
         raw = load_settings().get("theme", "system")
-        self._set_theme(_detect_system_theme() if raw == "system" else raw)
-        animations = _system_animations()
+        self._set_theme(system_theme() if raw == "system" else raw)
+        animations = animations_on()
         if animations != self._animations:
             self._animations = animations
             self.animationsChanged.emit()
@@ -165,7 +151,7 @@ class AppController(QObject):
     @Slot(result=bool)
     def capsLockOn(self) -> bool:
         """True while Caps Lock is on, for the hint under a password field."""
-        return bool(_GetKeyState(_VK_CAPITAL) & 1)
+        return caps_lock_on()
 
     def show_notices(self, *notices: str) -> None:
         """Show the start-up notices as one toast, adding one when the preferences file couldn't be read."""

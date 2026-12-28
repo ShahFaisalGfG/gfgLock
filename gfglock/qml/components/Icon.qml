@@ -3,7 +3,8 @@ import QtQuick
 // A glyph from the Windows icon font. Decorative by default: screen readers skip it, since the
 // control or text next to it carries the accessible name. A selectable icon (a page tab, a
 // Preferences section, a chosen segment, a toggle) whose name is in Theme.fluentIcons comes from the
-// bundled Fluent System Icons instead: outlined, and filled while `selected`.
+// bundled Fluent System Icons instead: outlined, and filled while `selected`. On Linux, which has no
+// icon font of its own, every icon does.
 Text {
     id: icon
     textFormat: Text.PlainText
@@ -13,7 +14,7 @@ Text {
     property bool selectable: false
     property bool selected: false
 
-    readonly property var _pair: icon.selectable ? (Theme.fluentIcons[icon.name] ?? null) : null
+    readonly property var _pair: icon.selectable || !Theme.segoeIcons ? (Theme.fluentIcons[icon.name] ?? null) : null
     readonly property bool _fluent: icon._pair !== null && Theme.fluentReady
     // Fluent's glyphs are drawn larger to match Segoe's (Theme.fluentScale); the item keeps its size,
     // so nothing beside it moves.

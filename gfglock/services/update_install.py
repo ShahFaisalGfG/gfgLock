@@ -1,15 +1,15 @@
-# update_install.py - downloads a verified update and installs it (stdlib and Windows API only)
+# update_install.py - downloads a verified update and installs it (stdlib, and the side of its system)
 #
 # Shared by gfgLock, gfgShield, and CC-Gen-Ultimate: keep the copies identical apart from the
 # package name in the imports. An installed copy hands the downloaded installer to Inno Setup,
 # which runs silently once the app has exited (installer/update_support.iss waits for it). The
 # portable exe swaps itself: a running exe can be renamed but not overwritten, so it moves aside
-# and the new exe takes its name, which keeps shortcuts and scheduled tasks working.
+# and the new exe takes its name, which keeps shortcuts and scheduled tasks working. An AppImage does
+# the same on Linux.
 
 from __future__ import annotations
 
 import configparser
-import ctypes
 import errno
 import hashlib
 import json
@@ -17,13 +17,18 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
-from ctypes import wintypes
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from gfglock.services.update_feed import FeedError, UpdateFile, UpdatePackage, UpdateSource, is_newer, open_url
+
+if sys.platform == "win32":
+    from gfglock.services.update_windows import (HeldFile, background_priority, is_elevated, is_metered, make_runnable,
+                                                 program_path, run_installer, run_program)
+else:
+    from gfglock.services.update_linux import (HeldFile, background_priority, is_elevated, is_metered, make_runnable,
+                                               program_path, run_installer, run_program)
 
 SYSTEM = "system"
 USER = "user"
@@ -37,36 +42,6 @@ STATE_FILE = "updates.json"
 DOWNLOAD_TIMEOUT_S = 30
 _CHUNK = 1024 * 1024
 _ERROR_CANCELLED = 1223  # the user said no to the administrator prompt
-
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_shell32 = ctypes.WinDLL("shell32")
-_GENERIC_READ = 0x80000000
-_FILE_SHARE_READ = 0x1
-_FILE_SHARE_DELETE = 0x4
-_OPEN_EXISTING = 3
-_FILE_FLAG_SEQUENTIAL_SCAN = 0x08000000
-_INVALID_HANDLE = wintypes.HANDLE(-1).value
-_THREAD_MODE_BACKGROUND_BEGIN = 0x00010000
-_THREAD_MODE_BACKGROUND_END = 0x00020000
-_COST_FIXED, _COST_VARIABLE = 2, 3
-
-
-def _api(dll: ctypes.WinDLL, name: str, restype: Any, *argtypes: Any) -> Any:
-    function = getattr(dll, name)
-    function.restype = restype
-    function.argtypes = list(argtypes)
-    return function
-
-
-_CreateFileW = _api(_kernel32, "CreateFileW", wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                    wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
-_ReadFile = _api(_kernel32, "ReadFile", wintypes.BOOL, wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
-                 ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID)
-_CloseHandle = _api(_kernel32, "CloseHandle", wintypes.BOOL, wintypes.HANDLE)
-_GetCurrentThread = _api(_kernel32, "GetCurrentThread", wintypes.HANDLE)
-_SetThreadPriority = _api(_kernel32, "SetThreadPriority", wintypes.BOOL, wintypes.HANDLE, ctypes.c_int)
-_IsUserAnAdmin = _api(_shell32, "IsUserAnAdmin", wintypes.BOOL)
-
 
 class InstallError(Exception):
     """A download or install step failed; the message suits the log, and the app shows its own text."""
@@ -88,16 +63,12 @@ class UpdateCancelled(Exception):
     """The download was stopped."""
 
 
-class _ConnectivityHint(ctypes.Structure):
-    _fields_ = [("level", ctypes.c_int), ("cost", ctypes.c_int), ("approaching_limit", ctypes.c_ubyte),
-                ("over_limit", ctypes.c_ubyte), ("roaming", ctypes.c_ubyte)]
-
-
 # ── Where this copy came from ────────────────────────────────────────────────
 
 
 def exe_path() -> str:
-    return os.path.abspath(sys.executable)
+    """The program an update replaces: this exe, or the AppImage it runs from."""
+    return program_path() or os.path.abspath(sys.executable)
 
 
 def detect_install_kind() -> str:
@@ -105,6 +76,8 @@ def detect_install_kind() -> str:
     bundle = getattr(sys, "_MEIPASS", None)
     if not getattr(sys, "frozen", False) or bundle is None:
         return SOURCE
+    if program_path():
+        return PORTABLE_EXE
     exe_dir = os.path.dirname(exe_path())
     if os.path.normcase(os.path.dirname(os.path.abspath(bundle))) != os.path.normcase(exe_dir):
         return PORTABLE_EXE  # the one-file exe unpacks to a temp folder at each start
@@ -117,39 +90,9 @@ def detect_install_kind() -> str:
     return kind if kind in (SYSTEM, USER) else PORTABLE_FOLDER
 
 
-def is_elevated() -> bool:
-    """True when this process runs as administrator."""
-    return bool(_IsUserAnAdmin())
-
-
 def needs_approval(kind: str) -> bool:
     """A copy installed for all users updates through an administrator prompt, unless already elevated."""
     return kind == SYSTEM and not is_elevated()
-
-
-def is_metered() -> bool:
-    """True on a metered or roaming connection (Windows 10 2004 and later report this), else False."""
-    try:
-        hint_api = _api(ctypes.WinDLL("iphlpapi"), "GetNetworkConnectivityHint", wintypes.DWORD,
-                        ctypes.POINTER(_ConnectivityHint))
-    except (OSError, AttributeError):
-        return False
-    hint = _ConnectivityHint()
-    if hint_api(ctypes.byref(hint)) != 0:
-        return False
-    return hint.cost in (_COST_FIXED, _COST_VARIABLE) or bool(hint.over_limit or hint.roaming)
-
-
-@contextmanager
-def background_priority() -> Iterator[None]:
-    """Run the block at background CPU, disk, and memory priority, so a download never slows the PC."""
-    thread = _GetCurrentThread()
-    lowered = bool(_SetThreadPriority(thread, _THREAD_MODE_BACKGROUND_BEGIN))
-    try:
-        yield
-    finally:
-        if lowered:
-            _SetThreadPriority(thread, _THREAD_MODE_BACKGROUND_END)
 
 
 # ── Download ─────────────────────────────────────────────────────────────────
@@ -331,30 +274,25 @@ class LockedFile:
     """
 
     def __init__(self, path: str, allow_rename: bool = False) -> None:
-        share = _FILE_SHARE_READ | (_FILE_SHARE_DELETE if allow_rename else 0)
-        handle = _CreateFileW(path, _GENERIC_READ, share, None, _OPEN_EXISTING, _FILE_FLAG_SEQUENTIAL_SCAN, None)
-        if handle in (None, _INVALID_HANDLE):
-            error = ctypes.WinError(ctypes.get_last_error())
-            raise InstallError(f"Couldn't open {os.path.basename(path)}: {error.strerror}")
+        try:
+            self._file: HeldFile | None = HeldFile(path, allow_rename)
+        except OSError as error:
+            raise InstallError(f"Couldn't open {os.path.basename(path)}: {error.strerror}") from error
         self.path = path
-        self._handle = handle
 
     def sha256(self) -> str:
         digest = hashlib.sha256()
-        buffer = ctypes.create_string_buffer(_CHUNK)
-        read = wintypes.DWORD()
-        while True:
-            if not _ReadFile(self._handle, buffer, _CHUNK, ctypes.byref(read), None):
-                error = ctypes.WinError(ctypes.get_last_error())
-                raise InstallError(f"Couldn't read {os.path.basename(self.path)}: {error.strerror}")
-            if read.value == 0:
-                return digest.hexdigest()
-            digest.update(buffer.raw[:read.value])
+        try:
+            while self._file is not None and (block := self._file.read(_CHUNK)):
+                digest.update(block)
+        except OSError as error:
+            raise InstallError(f"Couldn't read {os.path.basename(self.path)}: {error.strerror}") from error
+        return digest.hexdigest()
 
     def close(self) -> None:
-        if self._handle is not None:
-            _CloseHandle(self._handle)
-            self._handle = None
+        if self._file is not None:
+            self._file.close()
+            self._file = None
 
     def __enter__(self) -> LockedFile:
         return self
@@ -400,7 +338,7 @@ def launch_installer(installer: str, arguments: str) -> None:
     Setup asks for administrator rights itself when it needs them; it starts after this app exits.
     """
     try:
-        os.startfile(installer, "open", arguments)  # type: ignore[attr-defined]
+        run_installer(installer, arguments)
     except OSError as error:
         if getattr(error, "winerror", None) == _ERROR_CANCELLED:
             raise InstallError("The update was not installed: the administrator prompt was declined.") from error
@@ -416,6 +354,7 @@ def swap_portable_exe(new_exe: str, exe: str) -> None:
     except OSError as error:
         raise InstallError(f"Couldn't replace {os.path.basename(exe)}: {error.strerror or error}") from error
     try:
+        make_runnable(new_exe)
         os.replace(new_exe, exe)
     except OSError as error:
         try:
@@ -428,7 +367,7 @@ def swap_portable_exe(new_exe: str, exe: str) -> None:
 def start_program(path: str) -> None:
     """Start the updated app through the shell."""
     try:
-        os.startfile(path)  # type: ignore[attr-defined]
+        run_program(path)
     except OSError as error:
         raise InstallError(f"Couldn't start {os.path.basename(path)}: {error.strerror or error}") from error
 

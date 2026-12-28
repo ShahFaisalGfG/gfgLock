@@ -121,11 +121,8 @@ object GfgShapes {
     val hero = RoundedCornerShape(28.dp)
     val pill = RoundedCornerShape(50)
 
-    /** A tile's corners at rest, 28/28/28/8 (the small one at the bottom start). */
-    val tile = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 8.dp)
-
     val material = Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
+        extraSmall = RoundedCornerShape(16.dp),
         small = chip,
         medium = field,
         large = card,

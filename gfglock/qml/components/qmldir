@@ -9,6 +9,7 @@ AppScrollBar 1.0 AppScrollBar.qml
 AppSwitch 1.0 AppSwitch.qml
 AppWindow 1.0 AppWindow.qml
 Card 1.0 Card.qml
+CardGrid 1.0 CardGrid.qml
 DialogFooter 1.0 DialogFooter.qml
 EmptyState 1.0 EmptyState.qml
 FileItem 1.0 FileItem.qml
@@ -16,6 +17,7 @@ FileList 1.0 FileList.qml
 FocusScroll 1.0 FocusScroll.qml
 FormRow 1.0 FormRow.qml
 Icon 1.0 Icon.qml
+ListSelection 1.0 ListSelection.qml
 MotionIcon 1.0 MotionIcon.qml
 NavPane 1.0 NavPane.qml
 NavPaneItem 1.0 NavPaneItem.qml
@@ -23,8 +25,12 @@ NotificationCard 1.0 NotificationCard.qml
 PasswordField 1.0 PasswordField.qml
 RecoveryKeyDialog 1.0 RecoveryKeyDialog.qml
 ResizeHandles 1.0 ResizeHandles.qml
+RoundedImage 1.0 RoundedImage.qml
 RowBackground 1.0 RowBackground.qml
 RunBar 1.0 RunBar.qml
+SegmentedChoice 1.0 SegmentedChoice.qml
+SelectMark 1.0 SelectMark.qml
+SelectionBar 1.0 SelectionBar.qml
 SettingRow 1.0 SettingRow.qml
 SeverityIcon 1.0 SeverityIcon.qml
 Spinner 1.0 Spinner.qml
@@ -35,4 +41,8 @@ TitleBar 1.0 TitleBar.qml
 Toast 1.0 Toast.qml
 UpdateButton 1.0 UpdateButton.qml
 UpdateNotice 1.0 UpdateNotice.qml
+VaultFileCard 1.0 VaultFileCard.qml
+VaultFileItem 1.0 VaultFileItem.qml
+VaultFiles 1.0 VaultFiles.qml
 VaultItem 1.0 VaultItem.qml
+VaultPicture 1.0 VaultPicture.qml

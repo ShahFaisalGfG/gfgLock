@@ -9,8 +9,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Other apps read an open vault's files through gfgLock, so it has to keep running behind them. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- The file browser: All files access on Android 11 and newer (Google Play allows it for
          disk and folder encryption apps after a declaration), the storage permissions before. -->
@@ -65,6 +63,16 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- A vault, or the list of them, in the task of the app that asks: Media Downloader's Library. -->
+        <activity
+            android:name=".VaultActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="io.github.shahfaisalgfg.gfglock.action.OPEN_VAULT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- Unlocked vaults in the Files app and every app's file picker. -->
         <provider
             android:name=".vaults.VaultDocumentsProvider"
@@ -89,6 +97,17 @@
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="io.github.shahfaisalgfg.gfglock.action.PAIR_INBOX" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- A paired app asks for a vault's password or fingerprint before it shows that vault's downloads. -->
+        <activity
+            android:name=".inbox.ConfirmActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="io.github.shahfaisalgfg.gfglock.action.CONFIRM_VAULT" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

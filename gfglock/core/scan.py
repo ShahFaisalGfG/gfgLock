@@ -13,11 +13,9 @@ import stat
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, fields
 
+from gfglock import system
 from gfglock.core.file_ops import ENCRYPTED_EXTS, TEMP_SUFFIX
 from gfglock.utils.paths import app_folder, appdata_dir, data_dir
-
-# Windows marks the Recycle Bin and System Volume Information both Hidden and System.
-_HIDDEN_SYSTEM = stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM
 
 
 @dataclass
@@ -44,14 +42,10 @@ class ScanReport:
 def protected_locations() -> frozenset[str]:
     """The folders encrypting must leave alone, normalized for comparison.
 
-    Windows, the program folders, ProgramData, the profile's AppData, and gfgLock's own data
-    folders and (in the built app) the folder of its own files.
+    The system's own (system.protected_folders), and gfgLock's data folders and (in the built app)
+    the folder of its own files.
     """
-    folders = [os.environ.get(name, "") for name in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")]
-    profile = os.environ.get("USERPROFILE", "")
-    if profile:
-        folders.append(os.path.join(profile, "AppData"))
-    folders += [appdata_dir(), data_dir() or "", app_folder() or ""]
+    folders = [*system.protected_folders(), appdata_dir(), data_dir() or "", app_folder() or ""]
     return frozenset(_key(folder) for folder in folders if folder and os.path.isabs(folder))
 
 
@@ -95,7 +89,7 @@ def scan_paths(
             continue
         if not accept(name):
             report.other_type += 1
-        elif protected is not None and (info.st_file_attributes & stat.FILE_ATTRIBUTE_SYSTEM or _inside(root, protected)):
+        elif protected is not None and (system.is_system_file(info) or _inside(root, protected)):
             report.protected_files += 1
         else:
             yield os.path.normpath(root), info.st_size
@@ -111,11 +105,11 @@ def iter_files(
     """Yield (path, size_bytes) for every file under the folders `roots` whose name passes `accept`.
 
     Directories are walked depth-first in case-insensitive name order, so files arrive in the
-    order Explorer lists them. Links are skipped: symlinked and junction directories (which can
+    order file managers list them. Links are skipped: symlinked and junction directories (which can
     loop back on themselves) are not followed, and linked files are left out, since encrypting a
     link would leave the file it points to readable. Folders that can't be opened are counted in
-    `report`. With `protected` (encrypt mode), the folders in it, folders marked Hidden and System
-    (the Recycle Bin), and files marked System are left out and counted as well.
+    `report`. With `protected` (encrypt mode), the folders in it, the system's own folders on a
+    drive (its trash), and files marked System are left out and counted as well.
     """
     report = report if report is not None else ScanReport()
     stack = [(os.path.normpath(root), True) for root in reversed(list(roots))]
@@ -151,7 +145,7 @@ def iter_files(
                         subfolders.append(entry.path)
                 elif accept(entry.name) and entry.is_file(follow_symlinks=False):
                     info = entry.stat(follow_symlinks=False)
-                    if protected is not None and info.st_file_attributes & stat.FILE_ATTRIBUTE_SYSTEM:
+                    if protected is not None and system.is_system_file(info):
                         report.protected_files += 1
                     else:
                         yield entry.path, info.st_size
@@ -161,7 +155,7 @@ def iter_files(
 
 
 def _key(path: str) -> str:
-    """A path in the form used to compare it with others: normalized and case-folded the Windows way."""
+    """A path in the form used to compare it with others: normalized and case-folded the system's way."""
     return os.path.normcase(os.path.normpath(path))
 
 
@@ -181,7 +175,7 @@ def _protected_root(folder: str, protected: frozenset[str]) -> bool:
     if _inside(folder, protected):
         return True
     try:
-        return os.stat(folder).st_file_attributes & _HIDDEN_SYSTEM == _HIDDEN_SYSTEM
+        return system.is_system_folder(os.path.basename(folder), os.stat(folder))
     except OSError:
         return False  # opening it fails next and is reported then
 
@@ -190,7 +184,7 @@ def _protected_entry(entry: os.DirEntry, protected: frozenset[str]) -> bool:
     """True for a subfolder encrypting leaves alone. Its parent was not one, so only it can match."""
     if _key(entry.path) in protected:
         return True
-    return entry.stat(follow_symlinks=False).st_file_attributes & _HIDDEN_SYSTEM == _HIDDEN_SYSTEM
+    return system.is_system_folder(entry.name, entry.stat(follow_symlinks=False))
 
 
 def _is_link(entry: os.DirEntry) -> bool:

@@ -1,24 +1,28 @@
 # test_single_instance.py - one window per user session: delivery, buffering, busy windows, races
 
-import ctypes
 import json
-import msvcrt
 import os
 import subprocess
 import sys
 import threading
 import time
 import uuid
-from ctypes import wintypes
 
 import pytest
 import shiboken6
 from PySide6.QtCore import QByteArray
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication
 
-from gfglock.utils import single_instance
+from gfglock.system import channel
+from gfglock.utils import app_pipe, single_instance
 from gfglock.utils.single_instance import LaunchRequest, SingleInstance
+
+if sys.platform == "win32":
+    from msvcrt import get_osfhandle as _handle_of
+else:
+    def _handle_of(descriptor: int) -> int:
+        """A pipe's descriptor is its handle on Linux."""
+        return descriptor
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -92,12 +96,6 @@ while time.monotonic() < deadline:
             sock.readAll()
         sock.abort()
 """
-
-
-@pytest.fixture(scope="session")
-def qapp():
-    """The session's QApplication (other test files need the widgets kind, so never a bare QCoreApplication)."""
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture
@@ -231,12 +229,20 @@ class TestLaunchRequest:
 
 
 class TestNames:
-    def test_pipe_and_mutex_names_belong_to_this_user_and_session(self, qapp):
-        sid = single_instance._own_sid()
-        instance = SingleInstance()
+    @pytest.mark.skipif(sys.platform != "win32", reason="a named pipe")
+    def test_the_pipe_belongs_to_this_user_and_session(self, qapp):
+        from gfglock.system import channel_windows
+
+        sid = app_pipe.own_account()
         assert sid.startswith("S-1-")
-        assert instance._pipe_name == f"gfgLock-{sid}-{single_instance._session_id()}"
-        assert instance._mutex_name == f"Local\\gfgLock-instance-{sid}"
+        assert SingleInstance()._address == f"gfgLock-{sid}-{channel_windows._session_id()}"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="a socket file")
+    def test_the_socket_is_in_a_folder_closed_to_others(self, qapp):
+        address = SingleInstance()._address
+        about = os.stat(os.path.dirname(address))
+        assert (about.st_mode & 0o777, about.st_uid) == (0o700, os.geteuid())
+        assert os.path.basename(address) == "gfgLock.socket"
 
 
 class TestDelivery:
@@ -280,7 +286,7 @@ class TestDelivery:
         had stopped waiting opened its own window, and taking its request too would open the files twice."""
         window, files, _, _ = _window(make_instance)
         reading, writing = os.pipe()
-        sock = _FakeSocket(LaunchRequest("encrypt", ("C:\\one.txt",)).encode(), msvcrt.get_osfhandle(reading))
+        sock = _FakeSocket(LaunchRequest("encrypt", ("C:\\one.txt",)).encode(), _handle_of(reading))
         if not connected:
             os.close(writing)
         window._inboxes[sock] = bytearray()
@@ -308,7 +314,7 @@ class TestFallbacks:
 
     def test_unanswered_launch_opens_its_own_window(self, make_instance, run_script, monkeypatch):
         sender = make_instance()
-        silent = run_script(_SILENT_WINDOW, sender._pipe_name)
+        silent = run_script(_SILENT_WINDOW, sender._address)
         assert silent.stdout is not None and silent.stdout.readline().strip() == "listening"
         monkeypatch.setattr(single_instance, "_ANSWER_MS", 300)
         logged = _Recorder()
@@ -320,7 +326,7 @@ class TestFallbacks:
     def test_window_that_hangs_up_is_logged_as_closing(self, make_instance, run_script, monkeypatch):
         """A window that closes before answering is named as such, and the launch goes on at once."""
         sender = make_instance()
-        closing = run_script(_CLOSING_WINDOW, sender._pipe_name)
+        closing = run_script(_CLOSING_WINDOW, sender._address)
         assert closing.stdout is not None and closing.stdout.readline().strip() == "listening"
         logged = _Recorder()
         monkeypatch.setattr(single_instance, "write_log", logged)
@@ -337,7 +343,7 @@ class TestFallbacks:
         window = SingleInstance(prefix)
         assert window.try_forward(LaunchRequest()) is False
         sender = QLocalSocket()
-        sender.connectToServer(window._pipe_name)
+        sender.connectToServer(window._address)
         assert sender.waitForConnected(2000)
         assert _pump_until(qapp, lambda: bool(window.findChildren(QLocalSocket)), timeout_s=5)
         window.close()
@@ -349,8 +355,8 @@ class TestFallbacks:
     def test_pipe_served_by_another_account_gets_nothing(self, qapp, make_instance, monkeypatch):
         sender = make_instance()
         squatter = QLocalServer()
-        assert squatter.listen(sender._pipe_name)
-        monkeypatch.setattr(single_instance, "_pipe_owner", lambda sock: "S-1-5-21-1-2-3-1001")
+        assert squatter.listen(sender._address)
+        monkeypatch.setattr(single_instance.channel, "peer_account", lambda pipe: "S-1-5-21-1-2-3-1001")
         try:
             assert sender.try_forward(LaunchRequest("encrypt", ("C:\\secret.txt",))) is False
             assert _pump_until(qapp, squatter.hasPendingConnections, timeout_s=5)
@@ -363,7 +369,7 @@ class TestFallbacks:
         window = make_instance()
         assert window.try_forward(LaunchRequest()) is False and window._server is not None
         sender = QLocalSocket()
-        sender.connectToServer(window._pipe_name)
+        sender.connectToServer(window._address)
         assert sender.waitForConnected(2000)
         window._server.waitForNewConnection(2000)
         (accepted,) = window._server.findChildren(QLocalSocket)
@@ -382,20 +388,20 @@ class TestFallbacks:
 
 
 class TestMutexes:
-    def test_named_mutex_makes_a_second_holder_wait(self):
-        name = f"Local\\gfgLockTest-{uuid.uuid4().hex}"
+    def test_a_held_name_makes_a_second_holder_wait(self):
+        name = f"gfgLockTest-{uuid.uuid4().hex}"
         order: list[str] = []
         entered, release = threading.Event(), threading.Event()
 
         def first():
-            with single_instance._named_mutex(name):
+            with channel.alone(name, 30_000):
                 order.append("first in")
                 entered.set()
                 release.wait(10)
                 order.append("first out")
 
         def second():
-            with single_instance._named_mutex(name):
+            with channel.alone(name, 30_000):
                 order.append("second in")
 
         holder = threading.Thread(target=first)
@@ -411,15 +417,18 @@ class TestMutexes:
         assert order == ["first in", "first out", "second in"]
 
 
+# The command line's side, without Qt as gfglock.exe ships.
 _ASK_VAULT = r"""
 import json, os, sys
-from PySide6.QtCore import QCoreApplication
+sys.modules["PySide6"] = sys.modules["shiboken6"] = None
 from gfglock.utils import paths
 paths._data_dir = os.environ["GFGLOCK_TEST_DATA"]
-from gfglock.utils.single_instance import SingleInstance
+from gfglock.cli_vaults import ask_vault
 
-app = QCoreApplication([])
-print(json.dumps(SingleInstance(sys.argv[1]).ask_vault(json.loads(sys.argv[2]), 20)), flush=True)
+answer = ask_vault(json.loads(sys.argv[2]), float(sys.argv[3]), sys.argv[1])
+if answer and "text" in answer:
+    answer["text"] = len(answer["text"])  # a long line would wait for the test to read it
+print(json.dumps(answer), flush=True)
 """
 
 
@@ -430,14 +439,49 @@ def test_a_vault_request_gets_its_answer_and_leaves_the_window_where_it_is(qapp,
     requests, activations = [], _Recorder()
     window.activationRequested.connect(activations)
     window.vaultRequested.connect(lambda request, reply: (requests.append(request), reply({"ok": True, "echo": request})))
-    proc = run_script(_ASK_VAULT, prefix, json.dumps({"action": "status"}))
+    proc = run_script(_ASK_VAULT, prefix, json.dumps({"action": "status", "asker": 7}), "20")
     assert _pump_until(qapp, lambda: proc.poll() is not None)
     out, err = proc.communicate()
-    assert json.loads(out.strip().splitlines()[-1]) == {"ok": True, "echo": {"action": "status"}}, err
-    assert requests == [{"action": "status"}] and activations.calls == []
+    # The window learns from Windows which process asked, whatever the request says.
+    asked = {"action": "status", "asker": requests[0]["asker"]}
+    assert json.loads(out.strip().splitlines()[-1]) == {"ok": True, "echo": asked}, err
+    assert requests == [asked] and asked["asker"] not in (0, 7, os.getpid()) and activations.calls == []
+
+
+def test_a_gfglock_without_a_window_answers_vaults_and_opens_one_for_a_launch(qapp, make_instance, run_script, launch, prefix):
+    held = make_instance()
+    assert held.try_forward(LaunchRequest()) is False
+    wanted, activations = [], _Recorder()
+    held.windowWanted.connect(lambda: wanted.append(1))
+    held.activationRequested.connect(activations)
+    held.vaultRequested.connect(lambda _request, reply: reply({"ok": True}))
+    held.attach_vaults()
+    asking = run_script(_ASK_VAULT, prefix, json.dumps({"action": "status"}), "20")
+    assert _pump_until(qapp, lambda: asking.poll() is not None)
+    assert json.loads(asking.communicate()[0].strip().splitlines()[-1]) == {"ok": True} and wanted == []
+    later = launch("send", "a.txt")
+    assert _pump_until(qapp, lambda: later.poll() is not None)
+    assert wanted and activations.calls == []  # its window is only now being made
+    held.attach()
+    assert len(activations.calls) == 1
 
 
 def test_a_vault_request_with_no_window_running_says_so(run_script, prefix):
-    proc = run_script(_ASK_VAULT, prefix, json.dumps({"action": "status"}))
+    proc = run_script(_ASK_VAULT, prefix, json.dumps({"action": "status"}), "20")
     out, err = proc.communicate(timeout=60)
     assert out.strip().splitlines()[-1] == "null", err
+
+
+def test_a_window_that_never_answers_ends_the_wait_and_long_answers_arrive_whole(qapp, make_instance, run_script, prefix):
+    window = make_instance()
+    window.try_forward(LaunchRequest())
+    window.attach()
+    asked = []
+    window.vaultRequested.connect(lambda request, reply: (asked.append(request),
+                                                          reply({"ok": True, "text": "x" * 200_000}) if request["long"] else None))
+    silent = run_script(_ASK_VAULT, prefix, json.dumps({"long": False}), "1")
+    assert _pump_until(qapp, lambda: silent.poll() is not None)
+    assert json.loads(silent.communicate()[0]) == {"ok": False, "message": "gfgLock didn't answer in time."}
+    asking = run_script(_ASK_VAULT, prefix, json.dumps({"long": True, "password": "p" * 20_000}), "20")
+    assert _pump_until(qapp, lambda: asking.poll() is not None)
+    assert json.loads(asking.communicate()[0])["text"] == 200_000 and len(asked[1]["password"]) == 20_000

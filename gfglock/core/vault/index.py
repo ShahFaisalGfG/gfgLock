@@ -14,14 +14,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import struct
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import BinaryIO
 
 from gfglock.core.vault import keys
-from gfglock.core.vault.keys import VaultKeyError
+from gfglock.core.vault.keys import NamedError, VaultKeyError
 
 INDEX_FILE = "index.gfgvi"
 BACKUP_FILE = "index.gfgvi.bak"
@@ -30,11 +33,12 @@ _INDEX_AAD = b"gfgLock vault index"
 _JOURNAL_AAD = b"gfgLock vault journal"
 _RECORD_HEAD = struct.Struct(">I")
 _MAX_RECORD = 1 << 20
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")  # UTF-8 has no form for one, so it can't be stored
 _BAD_CHARS = set('<>:"|?*\\') | {chr(c) for c in range(32)}
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
-class VaultPathError(ValueError):
+class VaultPathError(NamedError):
     """A path that can't be used, or an index that can't be read; the message suits the user."""
 
 
@@ -69,8 +73,8 @@ def clean_path(path: str) -> str:
     parts = [part for part in path.replace("\\", "/").split("/") if part not in ("", ".")]
     for part in parts:
         if part == ".." or any(c in _BAD_CHARS for c in part) or part.endswith((".", " ")) \
-                or part.split(".")[0].upper() in _RESERVED or len(part) > 255:
-            raise VaultPathError(f"{part!r} can't be used as a name")
+                or part.split(".")[0].upper() in _RESERVED or len(part) > 255 or _LONE_SURROGATE.search(part):
+            raise VaultPathError(f"{part!r} can't be used as a name", "a name can't be used")
     return "/".join(parts)
 
 
@@ -90,24 +94,36 @@ class VaultIndex:
         self._sequence = 0
         self._journal: BinaryIO | None = None
         self._lock = threading.RLock()
+        self._closed = False
+        self._gathering: set[int] = set()  # the threads inside gather()
+        self._behind = False  # the journal has changes that weren't pushed to the disk yet
         self.changed_since_save = False
+        self.from_backup = False  # the index was damaged, so what changed since the one before it is missing
 
     @property
     def generation(self) -> int:
         """How many times the index was saved; it only rises, so a lower one means an older copy."""
         return self._generation
 
+    @property
+    def revision(self) -> tuple[int, int]:
+        """Changes with every change to the vault's files, so a list of them knows when to read them again."""
+        return self._generation, self._sequence
+
     # ── Loading and saving ────────────────────────────────────────────
 
-    def load(self) -> None:
-        """Read the index (or its backup when the index is missing or damaged) and replay the journal."""
+    def load(self, reading: bool = False) -> None:
+        """Read the index (or its backup when the index is missing or damaged) and replay the journal. With
+        `reading`, another gfgLock has the vault open: nothing on the disk is touched, now or later."""
         with self._lock:
+            self._closed = reading
             for name in (INDEX_FILE, BACKUP_FILE):
                 path = self._folder / name
                 if not path.is_file():
                     continue
                 try:
                     self._read_index(path.read_bytes())
+                    self.from_backup = name == BACKUP_FILE and (self._folder / INDEX_FILE).exists()
                     break
                 except (VaultKeyError, ValueError, OSError):
                     continue
@@ -146,7 +162,7 @@ class VaultIndex:
             self._sequence += 1
             offset += _RECORD_HEAD.size + length
             good_end = offset
-        if good_end != len(raw):
+        if good_end != len(raw) and not self._closed:
             with open(path, "r+b") as handle:  # drop the unreadable tail so new records follow good ones
                 handle.truncate(good_end)
         self.changed_since_save = self._sequence > 0
@@ -171,17 +187,46 @@ class VaultIndex:
             if current.exists():
                 os.replace(current, self._folder / BACKUP_FILE)
             os.replace(temp, current)
-            self._close_journal()
-            (self._folder / JOURNAL_FILE).unlink(missing_ok=True)
             self._generation, self._sequence = generation, 0
-            self.changed_since_save = False
+            self.changed_since_save = self._behind = False
+            self._close_journal()
+            try:
+                (self._folder / JOURNAL_FILE).unlink(missing_ok=True)
+            except OSError:
+                pass  # held by a virus scanner, say: its records are in the index, and the next one clears it
 
     def close(self) -> None:
-        """Save when anything changed, and close the journal."""
+        """Save when anything changed, and close the journal. Nothing can change after this: the next
+        unlock has the files to itself."""
         with self._lock:
-            if self.changed_since_save:
-                self.save()
-            self._close_journal()
+            try:
+                if self.changed_since_save and not self._closed:
+                    self.save()
+            finally:
+                self._closed = True
+                self._close_journal()
+
+    @contextmanager
+    def gather(self) -> Iterator[None]:
+        """Push this thread's changes to the disk together at the end, not one by one: for adding many
+        files whose originals stay until then. Another thread's changes still go at once. An OSError
+        means that the changes may not be on the disk."""
+        thread = threading.get_ident()
+        self._gathering.add(thread)
+        try:
+            yield
+        finally:
+            self._gathering.discard(thread)
+            with self._lock:
+                if self._behind:
+                    if self._journal is None:
+                        raise OSError("the vault closed without saving its list of files")
+                    self._push()
+
+    def _push(self) -> None:
+        if self._journal is not None:
+            os.fsync(self._journal.fileno())
+        self._behind = False
 
     def _close_journal(self) -> None:
         if self._journal is not None:
@@ -189,12 +234,18 @@ class VaultIndex:
             self._journal = None
 
     def _record(self, op: dict) -> None:
+        if self._closed:
+            raise VaultPathError("the vault is locked")
         if self._journal is None:
-            self._journal = open(self._folder / JOURNAL_FILE, "ab")
+            # The first record since a save starts the journal over: older ones before it would end the replay.
+            self._journal = open(self._folder / JOURNAL_FILE, "ab" if self._sequence else "wb")
         body = keys.seal(self._key, json.dumps(op, ensure_ascii=False).encode("utf-8"), self._record_aad(self._sequence))
         self._journal.write(_RECORD_HEAD.pack(len(body)) + body)
         self._journal.flush()
-        os.fsync(self._journal.fileno())
+        if threading.get_ident() in self._gathering:
+            self._behind = True
+        else:
+            self._push()
         self._sequence += 1
         self.changed_since_save = True
 
@@ -214,6 +265,11 @@ class VaultIndex:
         with self._lock:
             found = [e for e in self._entries.values() if _key(e.parent) == parent]
         return sorted(found, key=lambda e: (not e.is_dir, e.name.casefold()))
+
+    def entries(self) -> list[Entry]:
+        """Every folder and file in the vault."""
+        with self._lock:
+            return list(self._entries.values())
 
     def files(self) -> list[Entry]:
         """Every file in the vault."""
@@ -254,7 +310,7 @@ class VaultIndex:
                 if existing is None:
                     self.put(Entry(parent, "dir", mtime_ns=entry.mtime_ns, ctime_ns=entry.ctime_ns))
                 elif not existing.is_dir:
-                    raise VaultPathError(f"{existing.name} is a file, not a folder")
+                    raise VaultPathError(f"{existing.name} is a file, not a folder", "a file is where a folder should be")
             self._record({"op": "put", "entry": asdict(entry)})
             self._entries[_key(entry.path)] = entry
         return entry
@@ -280,7 +336,7 @@ class VaultIndex:
                 raise VaultPathError("that item isn't in the vault any more")
             target = self.get(new)
             if target is not None and _key(old) != _key(new):
-                raise VaultPathError(f"{target.name} is already there")
+                raise VaultPathError(f"{target.name} is already there", "the name is taken")
             if _key(new).startswith(_key(old) + "/"):
                 raise VaultPathError("a folder can't go inside itself")
             parent = new.rpartition("/")[0]

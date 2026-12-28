@@ -49,6 +49,25 @@ if (reply?.getBoolean("ok") != true) showError(reply?.getString("message"))
 
 gfgLock closes the descriptor once it has read it. When the vault is unlocked at that moment, the file joins it at once; otherwise it waits in the vault's `inbox` folder and joins at the next unlock, on the phone or on a PC.
 
+## Opening a vault
+
+`Intent("io.github.shahfaisalgfg.gfglock.action.OPEN_VAULT").setPackage("io.github.shahfaisalgfg.gfglock")` with the extra `vault_id` shows that vault in your app's task: gfgLock asks for its password and shows its files, and Back returns to your app. Without `vault_id` it shows the list of vaults. Your app needs no pairing for this and learns nothing about the vault. Versions up to 0.1.0 don't have it, so catch `ActivityNotFoundException`.
+
+## Asking for a vault's password
+
+An app that shows something about a vault's files, such as downloads on their way into it, can have gfgLock ask for that vault's password first, or for the fingerprint or face when the user set that up for the vault. Your app gets only yes or no, and the vault stays locked.
+
+```kotlin
+val confirm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    if (result.resultCode == Activity.RESULT_OK) showDetails()
+    else result.data?.getStringExtra("message")?.let(::showError) // not paired, or the vault is gone; none when the user backs out
+}
+confirm.launch(Intent("io.github.shahfaisalgfg.gfglock.action.CONFIRM_VAULT")
+    .setPackage("io.github.shahfaisalgfg.gfglock").putExtra("vault_id", vaultId))
+```
+
+It answers only for a vault your app is paired with. Versions up to 0.1.0 don't have it, so catch `ActivityNotFoundException`, and show nothing then.
+
 ## What is refused
 
 - A vault your app isn't paired with, or one whose key changed since pairing (its header was replaced): `ok` is false and nothing is written.

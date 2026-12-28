@@ -35,6 +35,14 @@ _RECOVERY_GROUP = 4
 _READ_AS = {"O": "0", "I": "1", "L": "1"}
 
 
+class NamedError(ValueError):
+    """An error for the user whose message may name a file of the vault; `for_log` says the same without it."""
+
+    def __init__(self, message: str, for_log: str = "") -> None:
+        super().__init__(message)
+        self.for_log = for_log or message
+
+
 class VaultKeyError(ValueError):
     """A password, recovery key, or wrapped key that doesn't open; the message suits the user."""
 
@@ -139,7 +147,10 @@ def unseal_key(private_key: bytes, ephemeral_public: bytes, label: bytes) -> byt
     """The shared key `seal_to` gave the sender, recovered with the vault's private key."""
     private = X25519PrivateKey.from_private_bytes(private_key)
     public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    shared = private.exchange(X25519PublicKey.from_public_bytes(ephemeral_public))
+    try:
+        shared = private.exchange(X25519PublicKey.from_public_bytes(ephemeral_public))
+    except ValueError as error:  # a key made to give everyone the same secret
+        raise VaultKeyError("a vault key is invalid") from error
     return subkey(shared, label, salt=ephemeral_public + public)
 
 

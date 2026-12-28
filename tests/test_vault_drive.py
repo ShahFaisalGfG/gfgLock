@@ -19,7 +19,7 @@ from gfglock.core.vault.blob import CHUNK_SIZE
 from gfglock.core.vault.vault import Vault
 from gfglock.services import vault_drive
 
-pytestmark = pytest.mark.skipif(not vault_drive.winfsp_installed(), reason="WinFsp isn't installed")
+pytestmark = pytest.mark.skipif(not vault_drive.can_mount(), reason="WinFsp isn't installed")
 FAST = KdfParams(memory_kib=64, iterations=1, lanes=1)
 CHILD_TIMEOUT_S = 60
 
@@ -36,7 +36,7 @@ def in_child(root: Path, code: str) -> str:
 def drive(tmp_path: Path):
     unlocked, _recovery = Vault.create(tmp_path / "Test", "Test vault", "pw", FAST)
     mounted = vault_drive.mount(unlocked, "V")
-    yield mounted, Path(mounted.mount_point + "\\")
+    yield mounted, Path(mounted.root)
     mounted.unmount()
     unlocked.close()
 
@@ -57,6 +57,16 @@ def test_files_written_through_the_drive_come_back_whole_and_stay_encrypted(driv
     assert printed == "True"
     blobs = list((mounted.vault.folder / "data").glob("*/*"))
     assert len(blobs) == 1 and b"Z" * 30 not in blobs[0].read_bytes()
+
+
+def test_a_move_into_a_folder_keeps_the_folders_name_as_it_is_spelled(drive) -> None:
+    mounted, root = drive
+    in_child(root, """
+        (root / "Trips").mkdir()
+        (root / "a.txt").write_text("one", encoding="utf-8")
+        os.replace(root / "a.txt", root / "Trips" / "b.txt")
+    """)
+    assert [entry.path for entry in mounted.vault.index.children("Trips")] == ["Trips/b.txt"]
 
 
 def test_renames_moves_and_deletes_reach_the_vault(drive) -> None:
@@ -150,10 +160,25 @@ def test_a_file_only_being_read_doesnt_hold_up_locking(drive) -> None:
 def test_what_the_drive_saved_reads_back_after_it_is_removed(tmp_path) -> None:
     unlocked, _recovery = Vault.create(tmp_path / "V", "V", "pw", FAST)
     mounted = vault_drive.mount(unlocked, "V")
-    in_child(Path(mounted.mount_point + "\\"), """(root / "kept.txt").write_text("still here", encoding="utf-8")""")
+    in_child(Path(mounted.root), """(root / "kept.txt").write_text("still here", encoding="utf-8")""")
     mounted.unmount()
     unlocked.close()
     again = Vault.open(tmp_path / "V").unlock("pw")
     with again.open_file("kept.txt") as blob:
         assert blob.read(0, blob.size) == b"still here"
     again.close()
+
+
+def test_a_copied_file_keeps_the_time_it_was_given(drive) -> None:
+    """A program that copies a file here writes it, then sets the original's time, and closes it last."""
+    mounted, root = drive
+    in_child(root, """
+        with open(root / "a.txt", "wb") as handle:
+            handle.write(b"one")
+            handle.flush()
+            os.utime(root / "a.txt", (1_600_000_000, 1_600_000_000))
+        with open(root / "b.txt", "wb") as handle:
+            handle.write(b"two")
+    """)
+    given, now = mounted.vault.index.get("a.txt"), mounted.vault.index.get("b.txt")
+    assert given.mtime_ns == 1_600_000_000 * 10**9 and time.time_ns() - now.mtime_ns < 120 * 10**9

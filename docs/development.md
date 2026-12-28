@@ -47,6 +47,19 @@ This single script runs `scripts\build_native.ps1` (bootstraps vcpkg, installs O
 
 Every exe and native module the build makes carries gfgLock's name as its product name and the version from `pyproject.toml`.
 
+## Linux
+
+gfgLock for Linux is built and tested in a container, so the packages run on every distribution with glibc 2.35 or later, whatever PC builds them. You need [Docker](https://docs.docker.com/get-docker/), on Linux or on Windows.
+
+```bash
+docker build -f scripts/linux/Dockerfile -t gfg-linux .
+docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build.sh
+```
+
+The second command builds the native engine, the AppImage, and the `.deb` into `build/linux/`. The tests run in the same container, with vaults opened through FUSE as in the app; see [dev_setup.md](../dev_setup.md#7-linux).
+
+Code for one system lives in modules of its own, which the shared code picks between: `gfglock/system/` for what the desktop offers (the trash, notifications, signing out), `gfglock/services/vault_fuse.py` and `vault_drive.py` for a vault's folder, and `native/` for the encryption, which is the same C++ on both.
+
 ## Signing Releases
 
 The release workflow signs through SignPath when the repository has the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_POLICY_SLUG` and the secret `SIGNPATH_API_TOKEN`; without them it publishes unsigned files. The policy releases are signed under is the README's [Code Signing Policy](../readme.md#code-signing-policy). Each release makes two signing requests, and each waits up to two hours for approval in SignPath:

@@ -1,4 +1,4 @@
-# winfsp.py - installing WinFsp, the driver that lets an unlocked vault open as a drive
+# winfsp.py - installing WinFsp, the driver that serves an unlocked vault's files to other programs
 #
 # WinFsp (https://winfsp.dev, GPLv3 with a FLOSS exception; gfgLock's MIT license qualifies) is
 # installed once per PC. Its MSI comes from WinFsp's own GitHub release and is checked against the
@@ -81,6 +81,7 @@ class _ShellExecuteInfo(ctypes.Structure):
 
 def _run_elevated(program: str, parameters: str) -> int:
     """Start a program through the Windows administrator prompt, wait, and return its exit code."""
+    assert sys.platform == "win32"
     shell32 = ctypes.WinDLL("shell32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_ShellExecuteInfo)]

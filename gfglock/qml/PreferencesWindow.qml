@@ -315,7 +315,7 @@ AppWindow {
                         }
                         SettingRow {
                             label: "Keep the PC responsive"
-                            hint: "Leaves a processor thread free for Windows."
+                            hint: "Leaves a processor thread free for other programs."
                             SettingSwitch {
                                 key: "advanced.clamp_cpu_threads"
                                 saved: prefsController.clampThreads
@@ -332,30 +332,9 @@ AppWindow {
                         title: "Opening"
                         description: "Applies at a vault's next unlock."
                         SettingRow {
-                            label: "Vaults open"
-                            fillControl: true
-                            StyledComboBox {
-                                Layout.fillWidth: true
-                                accessibleName: "Vaults open"
-                                model: vaultsController.modeOptions
-                                value: prefsController.vaultOpenMode
-                                onActivated: prefsWin.save("vaults.open_mode", currentValue)
-                            }
-                        }
-                        Text {
-                            textFormat: Text.PlainText
-                            Layout.fillWidth: true
-                            text: prefsController.vaultOpenMode === "drive"
-                                ? "Nothing decrypted is written to the disk. Needs WinFsp."
-                                : "Opened files are decrypted into a private folder until the vault locks."
-                            font.family: Theme.fontFamilySmall
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textMuted
-                            wrapMode: Text.WordWrap
-                        }
-                        SettingRow {
+                            visible: appController.onWindows
                             label: "Drive letter"
-                            hint: "Or the next free one."
+                            hint: "For vaults shown as a drive. Or the next free one."
                             StyledComboBox {
                                 Layout.preferredWidth: 96
                                 accessibleName: "Drive letter"
@@ -365,14 +344,27 @@ AppWindow {
                             }
                         }
                         SettingRow {
-                            label: "WinFsp"
-                            hint: vaultsController.winfspInstalled ? "Installed" : "Needed to open vaults as drives"
+                            label: vaultsController.vaultSupportName
+                            hint: vaultsController.vaultSupportInstalled ? "Installed" : "Keeps opened files off the disk, and shows vaults as drives"
                             AppButton {
-                                visible: !vaultsController.winfspInstalled
-                                text: vaultsController.winfspBusy ? "Installing..." : "Install WinFsp"
+                                visible: appController.onWindows && !vaultsController.vaultSupportInstalled
+                                text: vaultsController.vaultSupportBusy ? "Installing..." : "Install WinFsp"
                                 iconName: "download"
-                                enabled: !vaultsController.winfspBusy
-                                onClicked: vaultsController.installWinfsp()
+                                enabled: !vaultsController.vaultSupportBusy
+                                onClicked: vaultsController.installVaultSupport()
+                            }
+                        }
+                    }
+                    Card {
+                        Layout.fillWidth: true
+                        title: "Adding files"
+                        SettingRow {
+                            label: "Remove originals"
+                            hint: "To the " + appController.trashName + ", once they are in the vault."
+                            SettingSwitch {
+                                key: "vaults.remove_originals"
+                                saved: prefsController.vaultRemoveOriginals
+                                accessibleName: "Remove the originals of files added to a vault"
                             }
                         }
                     }
@@ -392,12 +384,12 @@ AppWindow {
                             }
                         }
                         SettingRow {
-                            label: "Lock with Windows"
-                            hint: "When Windows locks, sleeps, or signs out."
+                            label: "Lock with " + (appController.onWindows ? "Windows" : "the screen")
+                            hint: "When " + (appController.onWindows ? "Windows" : "the PC") + " locks, sleeps, or signs out."
                             SettingSwitch {
                                 key: "vaults.lock_on_session"
                                 saved: prefsController.vaultLockOnSession
-                                accessibleName: "Lock vaults when Windows locks, sleeps, or signs out"
+                                accessibleName: "Lock vaults when the PC locks, sleeps, or signs out"
                             }
                         }
                     }

@@ -1,16 +1,22 @@
-# recycle.py - move a file or folder to the Recycle Bin (gfgLock never deletes a vault for good itself)
+# recycle.py - move files and folders to the Recycle Bin (gfgLock never deletes them for good itself)
 #
 # Windows' shell does the move, as File Explorer's Delete does. A folder too big for the Recycle Bin
-# would be deleted for good instead; FOF_WANTNUKEWARNING makes Windows ask first in that case.
+# would be deleted for good instead; FOF_WANTNUKEWARNING makes Windows ask first in that case. Linux
+# has its trash (recycle_linux.py).
 
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
+from collections.abc import Sequence
 from ctypes import wintypes
 from pathlib import Path
 
 from gfglock.utils.logging import write_log
+
+if sys.platform != "win32":
+    from gfglock.services import recycle_linux
 
 _FO_DELETE = 0x0003
 _FOF_SILENT = 0x0004
@@ -36,15 +42,24 @@ class _FileOp(ctypes.Structure):
 def to_recycle_bin(path: Path) -> bool:
     """Move a file or folder to the Recycle Bin; True when Windows did it (False when it is in use,
     or when the user declined deleting for good something too big for the Recycle Bin)."""
-    if sys.platform != "win32" or not path.exists():
-        return False
+    return not recycle([path])
+
+
+def recycle(paths: Sequence[Path]) -> list[Path]:
+    """Move files and folders to the Recycle Bin in one go, so Windows asks at most once; returns the ones
+    it didn't move."""
+    if sys.platform != "win32":
+        return recycle_linux.recycle(paths)
+    there = [path for path in paths if path.exists()]
+    if not there:
+        return list(paths)
     operation = _FileOp()
     operation.wFunc = _FO_DELETE
-    operation.pFrom = str(path.resolve()) + "\0\0"
+    operation.pFrom = "".join(os.path.abspath(path) + "\0" for path in there) + "\0"
     operation.fFlags = _FOF_ALLOWUNDO | _FOF_NOCONFIRMATION | _FOF_SILENT | _FOF_NOERRORUI | _FOF_WANTNUKEWARNING
     result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
-    if result != 0 or operation.fAnyOperationsAborted or path.exists():
+    left = [path for path in paths if path not in there or path.exists()]
+    if left:
         # The code is Windows' reason, for the log (0x20, a sharing violation, means something is open).
-        write_log(f"Windows couldn't move {path} to the Recycle Bin (code {result:#x})", "critical")
-        return False
-    return True
+        write_log(f"Windows couldn't move {', '.join(map(str, left))} to the Recycle Bin (code {result:#x})", "critical")
+    return left

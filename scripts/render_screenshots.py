@@ -45,7 +45,7 @@ PASSWORD = "correct horse battery staple"
 SETTLE_S = 0.4
 # Every state rendered, in order; each is saved as <state><suffix>.png.
 STATES = ("encrypt_empty", "encrypt_ready", "encrypt_options", "encrypt_done", "decrypt_wrong_password",
-          "decrypt_done", "vaults", "vault_files", "vault_recovery_key", "about", "preferences")
+          "decrypt_done", "vaults", "vaults_grid", "vault_files", "vault_recovery_key", "about", "preferences")
 # The README's screenshots: their window size, and where their sample files go, so the rows show a
 # short path (C:\gfgLock demo\Documents).
 README = ROOT / "readme.md"
@@ -91,6 +91,7 @@ class Renderer:
         from gfglock.controllers.app_ctrl import AppController
         from gfglock.controllers.prefs_ctrl import PrefsController
         from gfglock.controllers.update_ctrl import UpdateController
+        from gfglock.controllers.vault_files_ctrl import VaultFilesController
         from gfglock.controllers.vaults_ctrl import VaultsController
         from gfglock.core.format_v2 import KdfParams, KeyRing
         from gfglock.core.vault.registry import VaultList
@@ -106,12 +107,15 @@ class Renderer:
         self.updates = UpdateController(app_module._update_config())
         # Vaults on a list and copies folder of their own, inside the temporary data folder.
         self.vaults = VaultsController(VaultService(VaultList(data_dir / "vaults.json"), data_dir / "Open"))
+        self.vault_files = VaultFilesController(self.vaults)
+        self.prefs.settingsChanged.connect(self.vault_files.look)
         self.cheap_kdf = cheap
         self.engine = QQmlApplicationEngine()
         context = self.engine.rootContext()
         for name, controller in (("appController", self.app_ctrl), ("encryptController", self.encrypt),
                                  ("decryptController", self.decrypt), ("prefsController", self.prefs),
-                                 ("updateController", self.updates), ("vaultsController", self.vaults)):
+                                 ("updateController", self.updates), ("vaultsController", self.vaults),
+                                 ("vaultFiles", self.vault_files)):
             context.setContextProperty(name, controller)
         qml = ROOT / "gfglock" / "qml"
         self.engine.addImportPath(str(qml))
@@ -284,9 +288,10 @@ def _render_vaults(renderer: Renderer, folder: Path, data: Path, shot) -> None:
     """The Vaults tab with an open sealed vault and a locked one that takes files while locked, an open
     vault's files, and the recovery-key step."""
     from gfglock.core.vault.vault import Vault
+    from gfglock.services import vault_drive
 
     service = renderer.vaults.service
-    service._settings = lambda: {"open_mode": "copies", "auto_lock_minutes": 60}  # no drive in a render
+    vault_drive.mount_folder = lambda *_args: None  # a render serves no files
     personal, _key = Vault.create(data / "Vaults" / "Personal", "Personal", PASSWORD, renderer.cheap_kdf)
     for name, _size in SAMPLES:
         personal.add_file(folder / name, name)
@@ -296,12 +301,15 @@ def _render_vaults(renderer: Renderer, folder: Path, data: Path, shot) -> None:
     downloads.close()
     service.vault_list.add(data / "Vaults" / "Downloads", "Downloads")
     renderer.vaults.changed.emit()
-    renderer.vaults.closeBrowser()
+    renderer.vault_files.close()
     renderer.show_tab(2)
     renderer.save(shot("vaults"))
-    renderer.vaults.browse(personal.vault_id, "")
+    renderer.prefs.rememberVaultListView(True)
+    renderer.save(shot("vaults_grid"))
+    renderer.prefs.rememberVaultListView(False)
+    renderer.vault_files.open(personal.vault_id)
     renderer.save(shot("vault_files"))
-    renderer.vaults.closeBrowser()
+    renderer.vault_files.close()
     dialog = renderer.find("Dialog", title="Save the recovery key for ")[0]
     for name, value in (("vaultId", personal.vault_id), ("vaultName", "Personal"), ("key", key)):
         dialog.setProperty(name, value)

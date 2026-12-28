@@ -9,7 +9,6 @@ from typing import Callable, cast
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
 
 from gfglock.core import batch, file_ops, locks, reasons
 from gfglock.core.batch import (
@@ -76,12 +75,6 @@ def _run(paths, keys, listener=None, **options) -> tuple[RunResult, BatchRun]:
 def _as_partial(job: Callable) -> partial:
     """Narrow a _build_job() result to functools.partial for white-box inspection."""
     return cast(partial, job)
-
-
-@pytest.fixture(scope="session")
-def qapp():
-    """The suite's one QApplication."""
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture

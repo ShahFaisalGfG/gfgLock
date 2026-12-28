@@ -1,20 +1,20 @@
 # app.py - application entry point: QApplication + QQmlApplicationEngine
 
-import ctypes
 import os
 import re
 import sys
 import tempfile
-from ctypes import wintypes
 from typing import Optional
 
-from PySide6.QtCore import QSize, QThreadPool
+from PySide6.QtCore import QSize, QThreadPool, QTimer
 from PySide6.QtGui import QIcon, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from gfglock import system
+from gfglock.system.desktop import QuitSignals
 from gfglock.ui.boot_thread import BootThread
 from gfglock.ui.splash_screen import SplashScreen
 from gfglock.ui.window_chrome import WindowChrome, mica_available
@@ -28,8 +28,12 @@ _MODES = ("encrypt", "decrypt")
 VAULT_MODE = "vault"
 CLI_ARGUMENT = "cli"
 _SHUTDOWN_WAIT_MS = 2000
+# Without a window: how often to see whether a vault is still wanted, and how many times in a row none
+# must be open before gfgLock ends.
+_KEEPER_MS = 3000
+_IDLE_CHECKS = 10
 _SELF_TEST_FLAG = "--self-test"
-_UNREADABLE_LIST = "The file list from Explorer couldn't be read."
+_UNREADABLE_LIST = f"The file list from {system.FILE_MANAGER} couldn't be read."
 # The start-up failure dialog: what happened and what to do, with the technical reason last.
 _STARTUP_FAILED = ("gfgLock couldn't open its window. Your files weren't touched.\n\n"
                    "Restart your PC and open gfgLock again. If it still doesn't open, install it again from "
@@ -41,7 +45,8 @@ WINDOW_ICONS = {size: f"gfglock/assets/icons/Square44x44Logo.targetsize-{size}.p
 
 
 class _Startup:
-    """Owns the splash screen and boot thread, then builds the window."""
+    """Owns the splash screen and boot thread, then builds the window. Started by `gfglock vault unlock`, it
+    holds vaults open without one, until a later launch wants the window or no vault is open any more."""
 
     def __init__(self, app: QApplication, instance: SingleInstance, launch: LaunchRequest) -> None:
         self._app = app
@@ -53,9 +58,52 @@ class _Startup:
         self._prefs_ctrl = None
         self._update_ctrl = None
         self._vaults_ctrl = None
+        self._vault_files = None
         self._run_status = None
         self._window_chrome: Optional[WindowChrome] = None
 
+        self._splash: Optional[SplashScreen] = None
+        self._keeper: Optional[QTimer] = None
+        self._idle_checks = 0
+        if launch.mode == BACKGROUND_MODE:
+            self._hold_vaults()
+        else:
+            self._open_window()
+
+    def _hold_vaults(self) -> None:
+        """Answer vault requests with no window, splash screen, or taskbar button."""
+        self._vaults().hold_quietly(True)
+        self._instance.windowWanted.connect(self._open_window)
+        self._instance.attach_vaults()
+        self._keeper = QTimer()
+        self._keeper.setInterval(_KEEPER_MS)
+        self._keeper.timeout.connect(self._keep_or_quit)
+        self._keeper.start()
+
+    def _keep_or_quit(self) -> None:
+        """Lock what nobody uses any more, and end once no vault has been open for a while."""
+        vaults = self._vaults()
+        vaults.service.lock_abandoned()
+        self._idle_checks = self._idle_checks + 1 if vaults.idle else 0
+        if self._idle_checks > _IDLE_CHECKS:
+            self._app.quit()
+
+    def _vaults(self):
+        """The vaults' controller, made by whichever comes first: a request without a window, or the window."""
+        if self._vaults_ctrl is None:
+            # Not at the top: importing it loads the encryption engine, which the splash screen comes before.
+            from gfglock.controllers.vaults_ctrl import VaultsController
+
+            self._vaults_ctrl = VaultsController()
+            self._instance.vaultRequested.connect(self._vaults_ctrl.handle_request)
+        return self._vaults_ctrl
+
+    def _open_window(self) -> None:
+        """Show the splash screen and load the window; vaults that are open stay open."""
+        if self._splash is not None:
+            return
+        if self._keeper is not None:
+            self._keeper.stop()
         self._splash = SplashScreen(resource_path(SPLASH_LOGO))
         self._splash.show()
 
@@ -73,7 +121,7 @@ class _Startup:
             from gfglock.controllers.encrypt_ctrl import EncryptController
             from gfglock.controllers.prefs_ctrl import PrefsController
             from gfglock.controllers.update_ctrl import UpdateController
-            from gfglock.controllers.vaults_ctrl import VaultsController
+            from gfglock.controllers.vault_files_ctrl import VaultFilesController
             from gfglock.services.run_status import RunStatus
 
             icon = QIcon()
@@ -92,8 +140,11 @@ class _Startup:
             update_ctrl = UpdateController(_update_config())
             update_ctrl.set_busy_sources([enc_ctrl, dec_ctrl])
             prefs_ctrl.settingsChanged.connect(update_ctrl.preferencesChanged)
-            vaults_ctrl = VaultsController()
+            vaults_ctrl = self._vaults()
+            vaults_ctrl.hold_quietly(False)
             prefs_ctrl.settingsChanged.connect(vaults_ctrl.changed)
+            vault_files = VaultFilesController(vaults_ctrl)
+            prefs_ctrl.settingsChanged.connect(vault_files.look)
 
             # Windows' own frame and Mica for every AppWindow; Mica shows through a window whose
             # surface has an alpha channel, which Qt Quick sets up only when asked before any window.
@@ -108,6 +159,7 @@ class _Startup:
             ctx.setContextProperty("prefsController", prefs_ctrl)
             ctx.setContextProperty("updateController", update_ctrl)
             ctx.setContextProperty("vaultsController", vaults_ctrl)
+            ctx.setContextProperty("vaultFiles", vault_files)
             ctx.setContextProperty("windowChrome", chrome)
 
             qml_dir = resource_path("gfglock/qml")
@@ -126,7 +178,7 @@ class _Startup:
             self._run_status = RunStatus(self._controllers)
             self._prefs_ctrl = prefs_ctrl
             self._update_ctrl = update_ctrl
-            self._vaults_ctrl = vaults_ctrl
+            self._vault_files = vault_files
             # Kept until the process ends: it filters the windows' messages for as long as they exist.
             self._window_chrome = chrome
             # Later launches (another Explorer right-click) hand their files to this window; the
@@ -134,29 +186,26 @@ class _Startup:
             self._instance.filesReceived.connect(app_ctrl.openFiles)
             self._instance.activationRequested.connect(app_ctrl.activateRequested)
             self._instance.noticeReceived.connect(app_ctrl.notice)
-            self._instance.vaultRequested.connect(vaults_ctrl.handle_request)
             root = engine.rootObjects()[0]
             window = root if isinstance(root, QWindow) else None
             if window is not None:
                 self._run_status.attach(int(window.winId()))
             launch = self._launch
-            if launch.mode == BACKGROUND_MODE:
-                # Started by `gfglock vault unlock` to hold a vault open: in the taskbar, not in front.
-                if window is not None:
-                    window.showMinimized()
             if launch.mode and launch.paths:
                 app_ctrl.openFiles(launch.mode, list(launch.paths))
             app_ctrl.show_notices(launch.notice)
             self._instance.attach()
             update_ctrl.start()
-            self._splash.close()
+            if self._splash is not None:
+                self._splash.close()
         except Exception as error:  # the start-up boundary: anything here would leave no window
             self._on_failed(f"The window couldn't be built: {error}")
 
     def _on_failed(self, message: str) -> None:
         """Log the failure, show it, and quit instead of hanging silently."""
         write_log(f"Startup failed: {message}", "critical", force=True)
-        self._splash.close()  # it stays on top, so a dialog shown under it couldn't be seen
+        if self._splash is not None:
+            self._splash.close()  # it stays on top, so a dialog shown under it couldn't be seen
         QMessageBox.critical(None, "gfgLock", _STARTUP_FAILED.format(details=message))
         self._app.exit(-1)
 
@@ -166,6 +215,8 @@ class _Startup:
             controller.shutdown()
         if self._run_status is not None:
             self._run_status.close()
+        if self._vault_files is not None:
+            self._vault_files.shutdown()
         if self._vaults_ctrl is not None:
             self._vaults_ctrl.shutdown()  # locks every open vault: its drive goes, copies are wiped
         if self._prefs_ctrl is not None:
@@ -183,6 +234,7 @@ class _Startup:
         self._controllers = []
         self._prefs_ctrl = None
         self._vaults_ctrl = None
+        self._vault_files = None
 
     def install_update(self) -> None:
         """Hand a downloaded update to its installer; the last step before the process exits."""
@@ -239,7 +291,7 @@ def _update_config():
 
 def main() -> None:
     """Start gfgLock: hand the launch to an open window, or show the splash and boot in the background."""
-    if getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False) and system.ON_WINDOWS:
         _restore_argv()
 
     # `cli ...` runs the gfglock command line in this exe: the portable exe has no bin\gfglock.exe,
@@ -259,11 +311,13 @@ def main() -> None:
         index = sys.argv.index(_SELF_TEST_FLAG)
         sys.exit(run_self_test(sys.argv[index + 1] if index + 1 < len(sys.argv) else None))
 
-    os.environ.setdefault("QT_QPA_PLATFORM", "windows")
+    if system.ON_WINDOWS:
+        os.environ.setdefault("QT_QPA_PLATFORM", "windows")
     # High-DPI: let Qt handle scaling automatically
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
 
     app = QApplication(sys.argv)
+    app.setDesktopFileName("gfglock")  # the menu entry the window belongs to on Linux
     app.setStyle("Fusion")
 
     # Explorer's "Encrypt/Decrypt with gfgLock" passes a mode and paths. When gfgLock is already
@@ -274,6 +328,10 @@ def main() -> None:
     if instance.try_forward(launch):
         sys.exit(0)
     hold_app_mutexes()  # only a launch that opens a window; one that handed over its files has exited
+    try:
+        system.note_program()
+    except OSError as error:
+        write_log(f"Couldn't note where gfgLock is for Media Downloader: {error}", "critical")
     # Before anything reads the settings: the connections the installer was told to turn off.
     apply_install_choices()
 
@@ -283,8 +341,10 @@ def main() -> None:
     app.setQuitOnLastWindowClosed(False)
 
     startup = _Startup(app, instance, launch)
+    ending = QuitSignals(app.quit)
     code = app.exec()
     startup.shutdown()
+    ending.close()
     startup.install_update()
     sys.exit(code)
 
@@ -324,21 +384,10 @@ def parse_launch(args: list[str]) -> LaunchRequest:
 
 def _restore_argv() -> None:
     """Rebuild sys.argv from the Unicode command line; the frozen exe's own split can break long paths."""
-    get_command_line = ctypes.windll.kernel32.GetCommandLineW
-    get_command_line.argtypes = []
-    get_command_line.restype = wintypes.LPCWSTR
-    split = ctypes.windll.shell32.CommandLineToArgvW
-    split.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
-    split.restype = ctypes.POINTER(wintypes.LPWSTR)
-    count = ctypes.c_int()
-    argv = split(get_command_line(), ctypes.byref(count))
-    if not argv:
-        write_log(f"Could not read the command line: {ctypes.WinError()}", "critical", force=True)
-        return
     try:
-        sys.argv = [sys.executable] + [argv[i] for i in range(1, count.value)]
-    finally:
-        ctypes.windll.kernel32.LocalFree(argv)
+        sys.argv = [sys.executable, *system.launch_arguments()]
+    except OSError as error:
+        write_log(f"Could not read the command line: {error}", "critical", force=True)
 
 
 def _leave_launch_folder() -> None:

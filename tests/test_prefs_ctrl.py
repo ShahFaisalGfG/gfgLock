@@ -259,16 +259,16 @@ class TestLogs:
         controller.clearLogs()
         assert results[0][0] is False
 
-    def test_open_logs_folder_uses_explorer(self, controller, monkeypatch):
+    def test_the_logs_folder_opens(self, controller, monkeypatch):
         monkeypatch.setattr(prefs_ctrl, "get_logs_dir", lambda: "C:\\logs")
         start = MagicMock()
-        monkeypatch.setattr(prefs_ctrl.os, "startfile", start, raising=False)
+        monkeypatch.setattr(prefs_ctrl, "open_path", start)
         controller.openLogsFolder()
         start.assert_called_once_with("C:\\logs")
 
     def test_open_logs_folder_failure_is_reported(self, controller, monkeypatch):
         monkeypatch.setattr(prefs_ctrl, "get_logs_dir", lambda: "C:\\logs")
-        monkeypatch.setattr(prefs_ctrl.os, "startfile", MagicMock(side_effect=OSError("denied")), raising=False)
+        monkeypatch.setattr(prefs_ctrl, "open_path", MagicMock(side_effect=OSError("denied")))
         results = _results(controller)
         controller.openLogsFolder()
         assert results == [(False, "Couldn't open the logs folder.")]

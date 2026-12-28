@@ -56,11 +56,6 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(SECURE, true)
         set(value) = prefs.edit { putBoolean(SECURE, value) }
 
-    /** True once the All files access explainer was shown. */
-    var accessExplained: Boolean
-        get() = prefs.getBoolean(EXPLAINED, false)
-        set(value) = prefs.edit { putBoolean(EXPLAINED, value) }
-
     /** The folder new vaults go into (a path), or null for the default (see VaultLocation). */
     var vaultFolder: String?
         get() = prefs.getString(VAULTS, null)
@@ -78,6 +73,20 @@ class Settings(context: Context) {
     var browserSort: SortBy
         get() = runCatching { SortBy.valueOf(prefs.getString(SORT, null) ?: "") }.getOrDefault(SortBy.NAME)
         set(value) = prefs.edit { putString(SORT, value.name) }
+
+    /** A vault's files as a grid, and their order; the phone's folders have their own. */
+    var vaultGrid: Boolean
+        get() = prefs.getBoolean(VAULT_GRID, false)
+        set(value) = prefs.edit { putBoolean(VAULT_GRID, value) }
+
+    var vaultSort: SortBy
+        get() = runCatching { SortBy.valueOf(prefs.getString(VAULT_SORT, null) ?: "") }.getOrDefault(SortBy.NAME)
+        set(value) = prefs.edit { putString(VAULT_SORT, value.name) }
+
+    /** Delete the originals of files added to a vault. */
+    var removeOriginals: Boolean
+        get() = prefs.getBoolean(REMOVE, true)
+        set(value) = prefs.edit { putBoolean(REMOVE, value) }
 
     var showHidden: Boolean
         get() = prefs.getBoolean(HIDDEN, false)
@@ -133,12 +142,14 @@ class Settings(context: Context) {
         const val DELETE = "delete_originals"
         const val SIMPLE = "force_simple_effects"
         const val SECURE = "secure_windows"
-        const val EXPLAINED = "access_explained"
         const val VAULTS = "vault_folder"
         const val ADDED = "added_folders"
         const val GRID = "browser_grid"
         const val SORT = "browser_sort"
         const val HIDDEN = "show_hidden"
+        const val VAULT_GRID = "vault_grid"
+        const val VAULT_SORT = "vault_sort"
+        const val REMOVE = "vault_remove_originals"
         const val RECOVERY = "recovery_saved"
         const val SEEN = "encrypted_seen"
         const val RECENT = "recent"

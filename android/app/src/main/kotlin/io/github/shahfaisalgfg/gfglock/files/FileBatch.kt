@@ -131,8 +131,9 @@ class FileBatch(private val store: DocumentStore, private val argon2: Argon2id) 
         writeThenRename(source, output) { stream ->
             val counter = CountingStream(stream)
             val found = store.openInput(source).use { GfgFiles.decrypt(it, counter, source.name, ring, cancel, report) }
-            val name = FileNames.safeOriginalName(found.rawName)
-                ?: throw Refused(if (found.legacy == V1Algorithm.CFB) Reason.WRONG_PASSWORD else Reason.UNSAFE_NAME)
+            // CFB has no other sign of a wrong password than a name that makes no sense.
+            val name = if (found.legacy != V1Algorithm.CFB) FileNames.restoredName(found.rawName)
+            else FileNames.safeOriginalName(found.rawName) ?: throw Refused(Reason.WRONG_PASSWORD)
             // CFB can't confirm the password, so its file is kept unless the restored name is its own.
             val keep = found.legacy == V1Algorithm.CFB && !FileNames.isOwnName(source.name, name)
             Written(name, counter.count, deleteSource = options.deleteOriginals && !keep,

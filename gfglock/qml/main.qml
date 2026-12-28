@@ -15,7 +15,7 @@ AppWindow {
     minimumWidth: 720
     minimumHeight: 520
     visible: true
-    title: appController.appName + " " + appController.appVersion
+    title: appController.appName
 
     // The tab in view: 0 Encrypt, 1 Decrypt, 2 Vaults (the order of `tasks`).
     property int currentTab: 0
@@ -325,7 +325,7 @@ AppWindow {
 
     // ── Vault warnings ─────────────────────────────────────────────────────
 
-    // Before a vault's auto-lock: a card above other windows with Keep open and Lock now.
+    // Before a vault's auto-lock: a card above other windows with one more period and Lock now.
     NotificationCard {
         id: vaultCard
         property string vaultId: ""
@@ -336,10 +336,10 @@ AppWindow {
     }
     Connections {
         target: vaultsController
-        function onLockWarning(vaultId, name, letter, seconds, extendText) {
+        function onLockWarning(vaultId, name, drive, seconds, extendText) {
             vaultCard.vaultId = vaultId
             var when = seconds >= 90 ? Math.round(seconds / 60) + " minutes" : "a minute"
-            vaultCard.show(name + (letter ? " (" + letter + ":)" : "") + " locks in " + when,
+            vaultCard.show(name + (drive ? " (" + drive + ")" : "") + " locks in " + when,
                            "It hasn't been used for a while.",
                            extendText, "Lock now")
         }
@@ -487,7 +487,12 @@ AppWindow {
                             ["Enter", "key"], ["Open a finished file", "action"],
                             ["Ctrl+A, Ctrl+C", "key"], ["Select all, copy the names", "action"],
                             ["Delete", "key"], ["Remove from the list", "action"],
-                            ["Shift+F10 or Menu", "key"], ["More actions", "action"]
+                            ["Shift+F10 or Menu", "key"], ["More actions", "action"],
+                            ["In a vault", "heading"],
+                            ["Enter, Backspace", "key"], ["Open, up one folder", "action"],
+                            ["Ctrl+Space, Ctrl+A", "key"], ["Select one, select all", "action"],
+                            ["F2, Delete", "key"], ["Rename, delete", "action"],
+                            ["Ctrl+F", "key"], ["Search", "action"]
                         ]
                         delegate: Text {
                             required property var modelData

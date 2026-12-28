@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from gfglock import app
+from gfglock import app, system
 from gfglock.config.defaults import AppInfo
 from gfglock.utils.single_instance import LaunchRequest
 
@@ -103,11 +103,11 @@ class TestListFile:
         listing = tmp_path / "list.txt"
         listing.write_bytes("C:\\Résumé.docx\r\n".encode("cp1252"))
         assert app.parse_launch(["encrypt", f"@{listing}"]) == LaunchRequest(
-            "encrypt", (), "The file list from Explorer couldn't be read.")
+            "encrypt", (), f"The file list from {system.FILE_MANAGER} couldn't be read.")
 
     def test_a_missing_list_is_reported(self, tmp_path):
         assert app.parse_launch(["decrypt", f"@{tmp_path / 'gone.tmp'}"]).notice == (
-            "The file list from Explorer couldn't be read.")
+            f"The file list from {system.FILE_MANAGER} couldn't be read.")
 
     def test_extension_list_file_is_recognised(self):
         assert app._is_shell_list_file(os.path.join(tempfile.gettempdir(), "gfgA1F.tmp"))

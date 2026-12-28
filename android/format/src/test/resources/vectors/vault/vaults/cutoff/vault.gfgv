@@ -1,0 +1,18 @@
+{
+  "format": "gfgLock vault",
+  "version": 2,
+  "id": "c04add9183ea63424770e71d302eb322",
+  "name_slot": "aG2II3//zP2G7lwpxDKxeSR2t6/j4WH35xe+BlYcIUFhoXY=",
+  "created": "2026-12-09T10:30:00+00:00",
+  "kdf": {
+    "memory_kib": 64,
+    "iterations": 1,
+    "lanes": 1
+  },
+  "salt": "jSbmiT41xshf9319iVRm9w==",
+  "password_slot": "Lb4jRPqg6xHaCuKktiKm45ZDn6pCl69TNj2BwFXE07fq7jTf6AZ5BTNH5gwGmxUo/07fj6Ev9n4mlpzq",
+  "recovery_slot": "P+E8wgzgxOjI/fPtHBniRBF22bi2bm2jV/qdTDKtHKbYKzlPGooGMQ4qrBOs2AX+Tc6v/FUU2/UzQXbI",
+  "public_key": "",
+  "private_slot": "",
+  "mac": "UMyc4nIoe3Xn8OyDCwz8bYauojhRYxmyg6kwG+vIcVE="
+}

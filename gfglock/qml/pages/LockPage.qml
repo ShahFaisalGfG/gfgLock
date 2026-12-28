@@ -91,7 +91,8 @@ Item {
             parts.push(page._keepOriginals ? "Encrypted files kept" : "Encrypted files removed")
         }
         parts.push(page._outputDir ? "Saved to " + page._outputDir : "Saved next to each file")
-        return parts.filter(part => part.length > 0).join("  ·  ")
+        // No-break spaces, so a dot ends a line and never starts one.
+        return parts.filter(part => part.length > 0).join("\u00A0\u00A0·  ")
     }
 
     function _rememberOptions() {
@@ -301,7 +302,7 @@ Item {
                         emptyIcon: page.encrypting ? "lock" : "unlock"
                         addFolderTip: page._addFolderTip
                         emptyTitle: page.encrypting ? "Add files to encrypt" : "Add files to decrypt"
-                        emptyText: "Drop files or folders here, or right-click them in File Explorer."
+                        emptyText: "Drop files or folders here, or right-click them in " + appController.fileManager + "."
                         // Focus moves to the password once there is something to work on, unless
                         // it is on the list, where the next key belongs to the list.
                         onFilled: focused => {
@@ -313,6 +314,7 @@ Item {
                         onClearRequested: page.controller.clearFiles()
                         onShowInFolderRequested: row => page.controller.showInFolder(row)
                         onOpenRequested: row => page.controller.openRow(row)
+                        onOpenWithRequested: row => page.controller.openRowWith(row)
                         onCopyNamesRequested: page.controller.copySelectedNames()
                         onCopyPathsRequested: page.controller.copySelectedPaths()
                         onCopyResultsRequested: page.controller.copyResults()

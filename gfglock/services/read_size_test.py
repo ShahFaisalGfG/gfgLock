@@ -2,7 +2,7 @@
 
 The best values depend on the disk and the processor, so they are measured, not guessed. Scratch
 files in the temp folder go through the same file_ops path as the user's files. Before every timed
-pass the files it reads are dropped from the Windows file cache, so the reads come from the disk as
+pass the files it reads are dropped from the file cache, so the reads come from the disk as
 they would for files that weren't just written, and the key is derived once before any timing.
 Every value is timed in two rounds, the second in reverse order, and its faster run counts; that
 evens out brief background disk activity.
@@ -18,7 +18,6 @@ A value replaces the default only when it is at least MARGIN faster.
 
 from __future__ import annotations
 
-import ctypes
 import math
 import os
 import shutil
@@ -26,7 +25,6 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from ctypes import wintypes
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -36,6 +34,7 @@ from gfglock.config.defaults import ReadSizeDefaults
 from gfglock.core import file_ops
 from gfglock.core.format_v2 import KeyRing
 from gfglock.core.py_cipher import StopToken
+from gfglock.system import open_unbuffered
 from gfglock.utils.logging import write_log
 
 # The whole test takes about a minute on a 4-core desktop with a SATA SSD (63 s measured).
@@ -48,19 +47,6 @@ _PASSWORD = "gfgLock speed test"
 _TEST_NAME = "speed test.bin"
 _FOLDER_PREFIX = "gfglock_speed_"
 
-_GENERIC_READ = 0x80000000
-_SHARE_ALL = 0x7  # read, write, and delete
-_OPEN_EXISTING = 3
-_FILE_FLAG_NO_BUFFERING = 0x20000000
-_INVALID_HANDLE = wintypes.HANDLE(-1).value
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_CreateFileW = _kernel32.CreateFileW
-_CreateFileW.restype = wintypes.HANDLE
-_CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
-                         wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-_CloseHandle = _kernel32.CloseHandle
-_CloseHandle.restype = wintypes.BOOL
-_CloseHandle.argtypes = [wintypes.HANDLE]
 
 
 class ReadSizeTestError(Exception):
@@ -166,14 +152,11 @@ def pick_fastest(seconds: dict[int, float], default: int, margin: float = MARGIN
 
 
 def evict_cache(path: str) -> None:
-    """Drop a file's pages from the Windows file cache, so its next read comes from the disk.
+    """Drop a file's pages from the file cache, so its next read comes from the disk.
 
-    Opening a file without buffering makes Windows flush and purge the pages it has cached for it.
+    On Windows, opening it without buffering makes the system flush and purge the pages cached for it.
     """
-    handle = _CreateFileW(path, _GENERIC_READ, _SHARE_ALL, None, _OPEN_EXISTING, _FILE_FLAG_NO_BUFFERING, None)
-    if handle == _INVALID_HANDLE:
-        raise ctypes.WinError(ctypes.get_last_error())
-    _CloseHandle(handle)
+    open_unbuffered(path)
 
 
 def remove_stale(folder: str) -> None:

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgSwitch
 import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.SegmentedPill
@@ -85,7 +86,7 @@ fun SettingsScreen(
             }
             SettingsRow(
                 title = stringResource(R.string.delete_originals),
-                icon = icon(R.drawable.ic_delete),
+                icon = GfgIcons.Delete,
                 divider = true,
                 toggled = state.deleteOriginals,
                 onClick = { model.setDeleteOriginals(!state.deleteOriginals) },
@@ -94,7 +95,7 @@ fun SettingsScreen(
             SettingsRow(
                 title = stringResource(R.string.file_access),
                 subtitle = fileAccess,
-                icon = icon(R.drawable.ic_folder),
+                icon = GfgIcons.Folder,
                 divider = true,
                 onClick = onFileAccess,
             )
@@ -105,10 +106,18 @@ fun SettingsScreen(
             SettingsRow(
                 title = stringResource(R.string.vault_location),
                 subtitle = if (place.inApp) stringResource(R.string.vault_in_app) else place.label,
-                icon = icon(R.drawable.ic_folder),
+                icon = GfgIcons.Folder,
                 onClick = place.change,
             )
-            KeepRunningRow()
+            SettingsRow(
+                title = stringResource(R.string.remove_originals),
+                subtitle = stringResource(R.string.remove_originals_hint),
+                icon = GfgIcons.Delete,
+                divider = true,
+                toggled = state.removeOriginals,
+                onClick = { model.setRemoveOriginals(!state.removeOriginals) },
+                trailing = { GfgSwitch(state.removeOriginals, null) },
+            )
         }
 
         OpenWithSection()
@@ -116,7 +125,7 @@ fun SettingsScreen(
         SettingsSection(stringResource(R.string.privacy)) {
             SettingsRow(
                 title = stringResource(R.string.secure_windows),
-                icon = icon(R.drawable.ic_shield),
+                icon = GfgIcons.Shield,
                 toggled = state.secureWindows,
                 onClick = { model.setSecureWindows(!state.secureWindows) },
                 trailing = { GfgSwitch(state.secureWindows, null) },
@@ -135,7 +144,7 @@ fun SettingsScreen(
         }
 
         TintedCard(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            SettingsRow(stringResource(R.string.about), icon = icon(R.drawable.ic_info), onClick = { about = true },
+            SettingsRow(stringResource(R.string.about), icon = GfgIcons.Info, onClick = { about = true },
                 subtitle = if (state.update is UpdateState.Available) stringResource(R.string.update_available) else null)
         }
     }

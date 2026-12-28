@@ -4,13 +4,11 @@
 
 package io.github.shahfaisalgfg.gfglock.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,8 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,12 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +65,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.gfgroyal.kit.ChipRow
 import com.gfgroyal.kit.EmptyState
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GfgSwitch
 import com.gfgroyal.kit.GfgTextField
@@ -112,7 +112,7 @@ fun LazyListScope.browserStart(
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(stringResource(R.string.places), Modifier.weight(1f))
             if (ui.access || ui.locations.isNotEmpty()) {
-                IconButton(onAddFolder) { Icon(icon(R.drawable.ic_folder_add), stringResource(R.string.add_folder), tint = MaterialTheme.colorScheme.primary) }
+                IconButton(onAddFolder) { Icon(GfgIcons.FolderAdd, stringResource(R.string.add_folder), tint = MaterialTheme.colorScheme.primary) }
             }
         }
     }
@@ -123,8 +123,8 @@ fun LazyListScope.browserStart(
                     Text(stringResource(R.string.access_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.access_body), style = MaterialTheme.typography.bodyMedium, color = quiet())
                     ButtonRow {
-                        PillButton(stringResource(R.string.allow_access), onAllowAccess, icon = icon(R.drawable.ic_shield))
-                        PillButton(stringResource(R.string.add_folder), onAddFolder, kind = PillKind.Tonal, icon = icon(R.drawable.ic_folder_add))
+                        PillButton(stringResource(R.string.allow_access), onAllowAccess, icon = GfgIcons.Shield)
+                        PillButton(stringResource(R.string.add_folder), onAddFolder, kind = PillKind.Tonal, icon = GfgIcons.FolderAdd)
                     }
                 }
             }
@@ -146,7 +146,7 @@ fun LazyListScope.browserStart(
                     SettingsRow(
                         title = recent.name,
                         subtitle = folder ?: stringResource(R.string.added_folder),
-                        icon = icon(R.drawable.ic_lock),
+                        icon = GfgIcons.Lock,
                         onClick = { onRecent(recent) },
                     )
                 }
@@ -182,22 +182,21 @@ private fun PlaceTile(place: Location, onClick: () -> Unit, onRemove: () -> Unit
     }
 }
 
-@DrawableRes
-private fun placeIcon(kind: Location.Kind): Int = when (kind) {
-    Location.Kind.INTERNAL -> R.drawable.ic_phone
-    Location.Kind.DOWNLOAD -> R.drawable.ic_download
-    Location.Kind.DOCUMENTS -> R.drawable.ic_description
-    Location.Kind.PICTURES -> R.drawable.ic_image
-    Location.Kind.MOVIES -> R.drawable.ic_movie
-    Location.Kind.MUSIC -> R.drawable.ic_music
-    Location.Kind.REMOVABLE -> R.drawable.ic_sd_card
-    Location.Kind.ADDED -> R.drawable.ic_folder
+private fun placeIcon(kind: Location.Kind): ImageVector = when (kind) {
+    Location.Kind.INTERNAL -> GfgIcons.Phone
+    Location.Kind.DOWNLOAD -> GfgIcons.Download
+    Location.Kind.DOCUMENTS -> GfgIcons.Document
+    Location.Kind.PICTURES -> GfgIcons.Image
+    Location.Kind.MOVIES -> GfgIcons.Video
+    Location.Kind.MUSIC -> GfgIcons.Music
+    Location.Kind.REMOVABLE -> GfgIcons.Card
+    Location.Kind.ADDED -> GfgIcons.Folder
 }
 
 @Composable
-private fun IconBox(@DrawableRes iconId: Int, tint: androidx.compose.ui.graphics.Color, size: Dp = 40.dp) {
+private fun IconBox(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, size: Dp = 40.dp) {
     Box(Modifier.size(size).clip(GfgShapes.field).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-        Icon(icon(iconId), contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
     }
 }
 
@@ -210,7 +209,7 @@ class FolderActions(
     val open: (Item) -> Unit,
 )
 
-private const val GRID_COLUMNS = 4
+internal const val GRID_COLUMNS = 4
 
 @Composable
 fun FolderScreen(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions, listState: LazyListState, contentPadding: PaddingValues) {
@@ -220,9 +219,28 @@ fun FolderScreen(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions,
         contentPadding = screenPadding(contentPadding, titled = true),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "trail") { Breadcrumbs(ui, model::crumb, model::close) }
-        item(key = "tools") { if (ui.selecting) SelectionHeader(model, ui) else Toolbar(model, ui) }
-        if (ui.searchOpen) item(key = "search") { SearchBox(model, ui) }
+        item(key = "trail") { Breadcrumbs(listOf(stringResource(R.string.places)) + ui.trail.map { it.label }) { if (it == 0) model.close() else model.crumb(it - 1) } }
+        item(key = "tools") {
+            if (ui.selecting) {
+                SelectionHeader(model, ui) {
+                    // One file: everything that can be done with it (the grid's tiles have no room for a button of their own).
+                    ui.selectedItems.singleOrNull()?.takeIf { !it.isDir }?.let { item ->
+                        MoreButton(item.name) { model.clearSelection(); model.show(BrowserSheet.Actions(item)) }
+                    }
+                }
+            } else {
+                val canAdd = !ui.unreadable && !ui.appPrivate && !ui.inVault
+                Toolbar(model, ui, onNewFolder = if (ui.album == null) ({ model.show(BrowserSheet.NewFolder) }) else null, canAdd = canAdd)
+            }
+        }
+        if (ui.searchOpen) {
+            item(key = "search") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SearchBox(model, ui, stringResource(R.string.search_here))
+                    if (!ui.inTree && ui.album == null) SubfoldersSwitch(ui.subfolders, model::setSubfolders)
+                }
+            }
+        }
         item(key = "filter") {
             ChipRow(
                 listOf(Show.ALL to stringResource(R.string.show_all), Show.ENCRYPTED to stringResource(R.string.show_encrypted),
@@ -242,7 +260,9 @@ fun FolderScreen(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions,
             }
             ui.grid -> items(ui.shown.chunked(GRID_COLUMNS), key = { row -> "row-" + row.first().id }) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item -> ItemTile(model, ui, item, actions, Modifier.weight(1f)) }
+                    row.forEach { item ->
+                        ItemTile(item, item.id in ui.selected, Modifier.weight(1f), onClick = { model.tap(item, actions.offer, actions.open) }, onLongClick = { model.toggle(item) })
+                    }
                     repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -251,23 +271,23 @@ fun FolderScreen(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions,
     }
 }
 
+/** The path to the folder shown, its last step where the user is; the others lead back. */
 @Composable
-private fun Breadcrumbs(ui: BrowserUi, onCrumb: (Int) -> Unit, onHome: () -> Unit) {
+internal fun Breadcrumbs(steps: List<String>, onCrumb: (Int) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.places), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clip(GfgShapes.pill).clickable(onClick = onHome).padding(8.dp))
-        ui.trail.forEachIndexed { index, crumb ->
-            Icon(icon(R.drawable.ic_chevron_right), contentDescription = null, tint = quiet(), modifier = Modifier.size(18.dp))
-            val last = index == ui.trail.lastIndex
-            Text(crumb.label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+        steps.forEachIndexed { index, step ->
+            if (index > 0) Icon(icon(R.drawable.ic_chevron_right), contentDescription = null, tint = quiet(), modifier = Modifier.size(18.dp))
+            val last = index == steps.lastIndex
+            Text(step, style = MaterialTheme.typography.labelLarge, maxLines = 1,
                 color = if (last) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clip(GfgShapes.pill).then(if (last) Modifier else Modifier.clickable { onCrumb(index) }).padding(8.dp))
         }
     }
 }
 
+/** Search, sort, list or grid, hidden files, and a new folder; [onNewFolder] is null where none can be made, and [canAdd] false while the folder can't be read. */
 @Composable
-private fun Toolbar(model: BrowserViewModel, ui: BrowserUi) {
+internal fun Toolbar(model: FolderControls, ui: FolderLook, onNewFolder: (() -> Unit)?, canAdd: Boolean = true) {
     var sortMenu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({ model.openSearch(!ui.searchOpen) }) {
@@ -288,15 +308,15 @@ private fun Toolbar(model: BrowserViewModel, ui: BrowserUi) {
             }
         }
         IconButton({ model.setGrid(!ui.grid) }) {
-            Icon(icon(if (ui.grid) R.drawable.ic_list else R.drawable.ic_grid), stringResource(if (ui.grid) R.string.view_list else R.string.view_grid))
+            Icon(if (ui.grid) GfgIcons.List else GfgIcons.Grid, stringResource(if (ui.grid) R.string.view_list else R.string.view_grid))
         }
         IconButton({ model.setShowHidden(!ui.showHidden) }, Modifier.semantics { stateDescription = if (ui.showHidden) "On" else "Off" }) {
-            Icon(icon(if (ui.showHidden) R.drawable.ic_visibility else R.drawable.ic_visibility_off), stringResource(R.string.show_hidden),
+            Icon(if (ui.showHidden) GfgIcons.Visible else GfgIcons.Hidden, stringResource(R.string.show_hidden),
                 tint = if (ui.showHidden) MaterialTheme.colorScheme.primary else quiet())
         }
-        if (ui.album == null) {
-            IconButton({ model.show(BrowserSheet.NewFolder) }, enabled = !ui.unreadable && !ui.appPrivate && !ui.inVault) {
-                Icon(icon(R.drawable.ic_folder_add), stringResource(R.string.new_folder))
+        if (onNewFolder != null) {
+            IconButton(onNewFolder, enabled = canAdd) {
+                Icon(GfgIcons.FolderAdd, stringResource(R.string.new_folder))
             }
         }
         Spacer(Modifier.weight(1f))
@@ -305,16 +325,13 @@ private fun Toolbar(model: BrowserViewModel, ui: BrowserUi) {
 }
 
 @Composable
-private fun SearchBox(model: BrowserViewModel, ui: BrowserUi) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        GfgTextField(ui.query, model::setQuery, stringResource(R.string.search_here), Modifier.fillMaxWidth())
-        if (!ui.inTree && ui.album == null) {
-            Row(Modifier.fillMaxWidth().clip(GfgShapes.field).clickable { model.setSubfolders(!ui.subfolders) }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.search_subfolders), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                GfgSwitch(ui.subfolders, null)
-            }
-        }
+internal fun SearchBox(model: FolderControls, ui: FolderLook, label: String) = GfgTextField(ui.query, model::setQuery, label, Modifier.fillMaxWidth())
+
+@Composable
+private fun SubfoldersSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(GfgShapes.field).clickable { onChange(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.search_subfolders), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        GfgSwitch(on, null)
     }
 }
 
@@ -322,7 +339,7 @@ private fun SearchBox(model: BrowserViewModel, ui: BrowserUi) {
 private fun Note(text: String) {
     TintedCard(Modifier.fillMaxWidth(), color = Status.attentionCard) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon(R.drawable.ic_info), contentDescription = null, tint = Status.attention)
+            Icon(GfgIcons.Info, contentDescription = null, tint = Status.attention)
             Spacer(Modifier.width(12.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
@@ -337,12 +354,14 @@ private fun ItemRow(model: BrowserViewModel, ui: BrowserUi, item: Item, actions:
         onClickLabel = if (item.encrypted) stringResource(R.string.decrypt) else stringResource(R.string.open_folder, item.name),
         onLongClick = { model.toggle(item) },
         picked = item.id in ui.selected,
-        button = if (item.isDir) null else ({
-            IconButton({ model.show(BrowserSheet.Actions(item)) }) {
-                Icon(icon(R.drawable.ic_more_vert), stringResource(R.string.more_actions_for, item.name), tint = quiet())
-            }
-        }),
+        button = if (item.isDir) null else ({ MoreButton(item.name) { model.show(BrowserSheet.Actions(item)) } }),
     )
+}
+
+/** The three dots of the file or folder [name]. */
+@Composable
+internal fun MoreButton(name: String, onClick: () -> Unit) {
+    IconButton(onClick) { Icon(icon(R.drawable.ic_more_vert), stringResource(R.string.more_actions_for, name), tint = quiet()) }
 }
 
 /** A file or folder in a list, on the phone or in a vault: its picture, name, and facts, with its [button] at the end. */
@@ -376,23 +395,46 @@ fun FileRow(
     }
 }
 
+/** A file or folder in a grid, on the phone or in a vault. */
 @Composable
-private fun ItemTile(model: BrowserViewModel, ui: BrowserUi, item: Item, actions: FolderActions, modifier: Modifier) {
-    val picked = item.id in ui.selected
+internal fun ItemTile(item: Item, picked: Boolean, modifier: Modifier, pictures: PictureCache = phonePictures, onClick: () -> Unit, onLongClick: () -> Unit) {
     TintedCard(
         modifier.itemSemantics(item, picked),
-        onClick = { model.tap(item, actions.offer, actions.open) },
-        onLongClick = { model.toggle(item) },
+        onClick = onClick,
+        onLongClick = onLongClick,
         color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(6.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                Preview(item, null)
+                Preview(item, null, pictures)
                 if (item.encrypted) LockMark(Modifier.align(Alignment.BottomEnd))
             }
             Spacer(Modifier.height(4.dp))
             Text(item.name, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, minLines = 2, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** A video, song, or picture as a wide card, as Media Downloader's Library shows them; [button] is its three dots. */
+@Composable
+internal fun MediaCard(item: Item, picked: Boolean, modifier: Modifier, pictures: PictureCache, onClick: () -> Unit, onLongClick: () -> Unit,
+                       button: @Composable () -> Unit) {
+    TintedCard(
+        modifier.itemSemantics(item, picked),
+        onClick = onClick,
+        onLongClick = onLongClick,
+        color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Box(Modifier.padding(6.dp).fillMaxWidth().aspectRatio(16f / 9f)) { Preview(item, null, pictures) }
+        Column(Modifier.padding(start = 12.dp, end = 2.dp)) {
+            Text(item.name.substringBeforeLast('.'), style = MaterialTheme.typography.titleSmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(meta(item), style = MaterialTheme.typography.bodySmall, color = quiet(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                button()
+            }
         }
     }
 }
@@ -416,7 +458,7 @@ private fun Modifier.itemSemantics(item: Item, picked: Boolean): Modifier {
 @Composable
 private fun LockMark(modifier: Modifier = Modifier) {
     Box(modifier.size(20.dp).clip(GfgShapes.pill).background(Status.protected), contentAlignment = Alignment.Center) {
-        Icon(icon(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(12.dp))
+        Icon(GfgIcons.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -450,25 +492,31 @@ private fun meta(item: Item): String {
 
 /** What can be done with a selection, in the navigation bar's place and size, so it covers nothing more. */
 @Composable
-fun SelectionBar(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions) {
-    val items = ui.selectedItems
+internal fun ActionBar(actions: @Composable RowScope.() -> Unit) {
     GlassSurface(
         Modifier.navigationBarsPadding().padding(horizontal = SCREEN_EDGE, vertical = NAV_BAR_GAP).fillMaxWidth().height(NAV_BAR_HEIGHT),
         shape = GfgShapes.pill,
         shadow = 18.dp,
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-            BarAction(R.drawable.ic_lock, R.string.encrypt, enabled = items.any { it.isDir || !it.encrypted }) { model.gather(Mode.ENCRYPT, items, actions.offer) }
-            BarAction(R.drawable.ic_lock_open, R.string.decrypt, enabled = items.any { it.isDir || it.encrypted }) { model.gather(Mode.DECRYPT, items, actions.offer) }
-            BarAction(R.drawable.ic_shield, R.string.vault) { actions.addToVault(items) }
-            BarAction(R.drawable.ic_select_all, R.string.show_all, onClick = model::selectAll)
-            BarAction(R.drawable.ic_delete, R.string.delete, danger = true) { model.askDelete(items) }
-        }
+        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), content = actions)
+    }
+}
+
+/** The bar for files selected in a folder of the phone. */
+@Composable
+fun SelectionBar(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions) {
+    val items = ui.selectedItems
+    ActionBar {
+        BarAction(GfgIcons.Lock, R.string.encrypt, enabled = items.any { it.isDir || !it.encrypted }) { model.gather(Mode.ENCRYPT, items, actions.offer) }
+        BarAction(GfgIcons.LockOpen, R.string.decrypt, enabled = items.any { it.isDir || it.encrypted }) { model.gather(Mode.DECRYPT, items, actions.offer) }
+        BarAction(GfgIcons.Shield, R.string.vault) { actions.addToVault(items) }
+        BarAction(GfgIcons.SelectAll, R.string.show_all, onClick = model::selectAll)
+        BarAction(GfgIcons.Delete, R.string.delete, danger = true) { model.askDelete(items) }
     }
 }
 
 @Composable
-private fun RowScope.BarAction(@DrawableRes iconId: Int, label: Int, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
+internal fun RowScope.BarAction(icon: ImageVector, label: Int, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val tint = (if (danger) scheme.error else scheme.primary).copy(alpha = if (enabled) 1f else 0.38f)
     Column(
@@ -476,40 +524,34 @@ private fun RowScope.BarAction(@DrawableRes iconId: Int, label: Int, enabled: Bo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon(iconId), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1,
             color = if (danger) tint else scheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f))
     }
 }
 
-/** The toolbar's place while files are selected: how many, and a way out. */
+/** The toolbar's place while files are selected: how many, a way out, and with one selected its [more] menu. */
 @Composable
-private fun SelectionHeader(model: BrowserViewModel, ui: BrowserUi) {
+internal fun SelectionHeader(model: FolderControls, ui: FolderLook, more: @Composable () -> Unit) {
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(model::clearSelection) { Icon(icon(R.drawable.ic_close), stringResource(R.string.clear_selection)) }
         Text(selectedText(ui), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        // One file: everything that can be done with it (the grid's tiles have no room for a button of their own).
-        ui.selectedItems.singleOrNull()?.takeIf { !it.isDir }?.let { item ->
-            IconButton({ model.clearSelection(); model.show(BrowserSheet.Actions(item)) }) {
-                Icon(icon(R.drawable.ic_more_vert), stringResource(R.string.more_actions_for, item.name))
-            }
-        }
+        more()
     }
 }
 
 /** "4 selected". */
 @Composable
-fun selectedText(ui: BrowserUi): String = pluralStringResource(R.plurals.selected_count, ui.selected.size, ui.selected.size)
+fun selectedText(ui: FolderLook): String = pluralStringResource(R.plurals.selected_count, ui.selected.size, ui.selected.size)
 
 // ── Sheets and dialogs ───────────────────────────────────────────────
 
 /** The sheet or dialog [ui] asks for. */
 @Composable
-fun BrowserSheets(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions, vaults: List<VaultInfo>, onAccess: () -> Unit,
+fun BrowserSheets(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions, vaults: List<VaultInfo>,
                   onVault: (VaultInfo, List<Item>) -> Unit) {
     when (val sheet = ui.sheet) {
         null -> Unit
-        BrowserSheet.Explain -> ExplainSheet(onAllow = { model.accessExplained(); onAccess() }, onDismiss = { model.show(null) })
         is BrowserSheet.Actions -> ActionsSheet(model, sheet.item, actions)
         is BrowserSheet.Details -> DetailsDialog(model, sheet.item)
         is BrowserSheet.Rename -> NameDialog(stringResource(R.string.rename), sheet.item.name) { name ->
@@ -522,22 +564,6 @@ fun BrowserSheets(model: BrowserViewModel, ui: BrowserUi, actions: FolderActions
         }
         is BrowserSheet.Delete -> DeleteDialog(sheet.items, sheet.vault, onDelete = { model.delete(sheet.items) }, onCancel = { model.show(null) })
         is BrowserSheet.AddToVault -> VaultPickerSheet(vaults, onPick = { onVault(it, sheet.items); model.show(null) }, onDismiss = { model.show(null) })
-    }
-}
-
-@Composable
-private fun ExplainSheet(onAllow: () -> Unit, onDismiss: () -> Unit) {
-    GlassSheet(onDismiss) {
-        Column(Modifier.padding(24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ShieldLoader(Modifier.align(Alignment.CenterHorizontally), size = 72.dp, label = stringResource(R.string.access_title))
-            Text(stringResource(R.string.explain_title), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.explain_body), style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.explain_private), style = MaterialTheme.typography.bodyMedium, color = quiet())
-            ButtonRow {
-                PillButton(stringResource(R.string.not_now), onDismiss, kind = PillKind.Ghost)
-                PillButton(stringResource(R.string.continue_to_settings), onAllow)
-            }
-        }
     }
 }
 
@@ -556,25 +582,25 @@ private fun ActionsSheet(model: BrowserViewModel, item: Item, actions: FolderAct
                 }
             }
             if (item.encrypted) {
-                SheetAction(R.drawable.ic_lock_open, R.string.decrypt) { model.gather(Mode.DECRYPT, listOf(item), actions.offer) }
+                SheetAction(GfgIcons.LockOpen, R.string.decrypt) { model.gather(Mode.DECRYPT, listOf(item), actions.offer) }
             } else {
-                SheetAction(R.drawable.ic_lock, R.string.encrypt) { model.gather(Mode.ENCRYPT, listOf(item), actions.offer) }
+                SheetAction(GfgIcons.Lock, R.string.encrypt) { model.gather(Mode.ENCRYPT, listOf(item), actions.offer) }
             }
-            SheetAction(R.drawable.ic_shield, R.string.add_to_vault) { close(); actions.addToVault(listOf(item)) }
-            if (!item.encrypted && FileKind.of(item) != FileKind.APP) SheetAction(R.drawable.ic_open_in_new, R.string.open_with) { close(); openWith(context, model, item) }
-            SheetAction(R.drawable.ic_share, R.string.share) { close(); share(context, model, item) }
-            SheetAction(R.drawable.ic_edit, R.string.rename) { model.show(BrowserSheet.Rename(item)) }
-            SheetAction(R.drawable.ic_info, R.string.details) { model.show(BrowserSheet.Details(item)) }
-            SheetAction(R.drawable.ic_delete, R.string.delete, danger = true) { model.askDelete(listOf(item)) }
+            SheetAction(GfgIcons.Shield, R.string.add_to_vault) { close(); actions.addToVault(listOf(item)) }
+            if (!item.encrypted && FileKind.of(item) != FileKind.APP) SheetAction(GfgIcons.OpenOutside, R.string.open_with) { close(); openItem(context, model, item, ask = true) }
+            SheetAction(GfgIcons.Share, R.string.share) { close(); share(context, model, item) }
+            SheetAction(GfgIcons.Edit, R.string.rename) { model.show(BrowserSheet.Rename(item)) }
+            SheetAction(GfgIcons.Info, R.string.details) { model.show(BrowserSheet.Details(item)) }
+            SheetAction(GfgIcons.Delete, R.string.delete, danger = true) { model.askDelete(listOf(item)) }
         }
     }
 }
 
 @Composable
-private fun SheetAction(@DrawableRes iconId: Int, label: Int, danger: Boolean = false, onClick: () -> Unit) {
+private fun SheetAction(icon: ImageVector, label: Int, danger: Boolean = false, onClick: () -> Unit) {
     val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon(iconId), contentDescription = null, tint = tint)
+        Icon(icon, contentDescription = null, tint = tint)
         Spacer(Modifier.width(20.dp))
         Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = if (danger) tint else MaterialTheme.colorScheme.onSurface)
     }
@@ -625,7 +651,7 @@ private fun DeleteDialog(items: List<Item>, vault: Boolean, onDelete: () -> Unit
         },
         buttons = {
             PillButton(stringResource(R.string.cancel), onCancel, kind = PillKind.Ghost)
-            PillButton(stringResource(R.string.delete_for_good), onDelete, kind = PillKind.Danger, icon = icon(R.drawable.ic_delete))
+            PillButton(stringResource(R.string.delete_for_good), onDelete, kind = PillKind.Danger, icon = GfgIcons.Delete)
         },
     )
 }
@@ -662,23 +688,18 @@ private fun VaultPickerSheet(vaults: List<VaultInfo>, onPick: (VaultInfo) -> Uni
 fun shareable(context: Context, model: BrowserViewModel, item: Item): Uri =
     model.fileOf(item)?.let { FileProvider.getUriForFile(context, "${context.packageName}.files", it) } ?: item.id.toUri()
 
-/** Open [item] (see [Opener]), with the files of the folder around it for the viewer and players to step through. */
-fun openItem(context: Context, model: BrowserViewModel, item: Item) {
+/**
+ * Open [item] (see [Opener]), with the files of the folder around it for the viewer and players to step through;
+ * with [ask], in an app chosen for this time.
+ */
+fun openItem(context: Context, model: BrowserViewModel, item: Item, ask: Boolean = false) {
     if (FileKind.of(item) == FileKind.APP) return model.show(BrowserSheet.Actions(item)) // gfgLock doesn't install apps
-    val all = model.ui.value.shown.filter { !it.isDir && Playable.inMediaDownloader(it.name) }
-    val neighbours = Playable.around(if (item in all) all else listOf(item), item, Item::name).map { it to OpenFile(shareable(context, model, it), it.name) }
+    val shown = model.ui.value.shown.filter { !it.isDir && Playable.inMediaDownloader(it.name) }
+    val neighbours = Playable.around(if (item in shown) shown else listOf(item), item, Item::name).map { it to OpenFile(shareable(context, model, it), it.name) }
     val file = neighbours.first { it.first == item }.second
-    if (!Opener.open(context, file, neighbours.map { it.second }, keepReading = true)) model.say(context.getString(R.string.no_app_opens))
-}
-
-private fun openWith(context: Context, model: BrowserViewModel, item: Item) {
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(shareable(context, model, item), mimeOf(item.name))
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(Intent.createChooser(intent, item.name))
-    } catch (error: ActivityNotFoundException) {
-        model.say(context.getString(R.string.no_app_opens))
-    }
+    val all = neighbours.map { it.second }
+    val opened = if (ask) Opener.openWith(context, file, all, keepReading = true) else Opener.open(context, file, all, keepReading = true)
+    if (!opened) model.say(context.getString(R.string.no_app_opens))
 }
 
 private fun share(context: Context, model: BrowserViewModel, item: Item) {

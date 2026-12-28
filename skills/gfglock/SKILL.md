@@ -2,7 +2,7 @@
 name: gfglock
 description: Encrypt, decrypt, and check files and folders with a password using gfglock, the command line of gfgLock (AES-256-GCM or ChaCha20-Poly1305 with Argon2id). Use it when the user asks to lock, protect, encrypt, or password-protect files or folders, to open or decrypt .gfglock, .gfgcha, or .gfglck files, to check a password against encrypted files, or to change gfgLock's preferences.
 license: MIT
-compatibility: Windows 10 or 11 with gfgLock installed (or its portable 7z); elsewhere from source with Python 3.12.
+compatibility: Windows 10 or 11, or Linux from 2022 or later, with gfgLock installed (or its portable 7z or AppImage); elsewhere from source with Python 3.12.
 metadata:
   version: "3.2.2"
   homepage: https://github.com/ShahFaisalGfG/gfgLock
@@ -21,6 +21,7 @@ Encrypting replaces each file with its encrypted copy (`report.docx` becomes `re
    - `%APPDATA%\gfgLock\bin\gfglock.exe` (installed for one user)
    - `%ProgramFiles%\gfgLock\bin\gfglock.exe` (installed for all users)
    - `bin\gfglock.exe` in the folder unpacked from the portable `.7z`
+   - On Linux, `/usr/bin/gfglock` (from the `.deb`), or the AppImage with `cli` first: `./gfgLock_<version>_x86_64.AppImage cli --version`
 3. From a clone of the repository: `python -m gfglock.cli` (Python 3.12).
 
 If none is there, tell the user to install gfgLock from https://github.com/ShahFaisalGfG/gfgLock/releases.

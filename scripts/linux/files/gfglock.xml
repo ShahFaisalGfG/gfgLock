@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-gfglock">
+    <comment>gfgLock encrypted file</comment>
+    <icon name="gfglock"/>
+    <glob pattern="*.gfglock"/>
+    <glob pattern="*.gfgcha"/>
+    <glob pattern="*.gfglck"/>
+  </mime-type>
+</mime-info>

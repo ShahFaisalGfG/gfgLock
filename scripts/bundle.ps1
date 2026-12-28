@@ -16,6 +16,23 @@ Settings and logs for this copy of gfgLock stay in the "gfgLock data" folder nex
 Delete this file to keep them in %APPDATA%\gfgLock instead.
 "@
 
+# Linux's side of the modules that have one per system. PyInstaller follows an import whichever
+# system it is under, and these would bring Qt's Linux parts along (tests/test_build_lists.py keeps
+# the list complete).
+$OtherSystem = @(
+    "gfglock.services.media_qt", "gfglock.services.recycle_linux", "gfglock.services.update_linux",
+    "gfglock.services.vault_fuse", "gfglock.system.channel_linux", "gfglock.system.desktop_linux",
+    "gfglock.system.linux"
+)
+
+function Get-OtherSystemArgs {
+    <#
+    .SYNOPSIS
+        Returns the PyInstaller arguments that leave the Linux modules out.
+    #>
+    return $OtherSystem | ForEach-Object { "--exclude-module", $_ }
+}
+
 function New-VersionFile {
     <#
     .SYNOPSIS
@@ -75,7 +92,7 @@ function Get-PyInstallerArgs {
         # ship them as files next to the app instead.
         $pyArgs += "--add-data", "$root\licenses;licenses"
     }
-    return $pyArgs + "$root\gfglock\__main__.py"
+    return $pyArgs + (Get-OtherSystemArgs) + "$root\gfglock\__main__.py"
 }
 
 function Get-IsolatedPath {
@@ -221,7 +238,8 @@ function New-ConsoleExe {
         "--icon",      "$root\gfglock\assets\icons\gfgLock.ico",
         "--version-file", (New-VersionFile -Exe $name -Description "$((Get-AppMeta).AppName) command line"),
         "--exclude-module", "PySide6",
-        "--exclude-module", "shiboken6",
+        "--exclude-module", "shiboken6"
+    ) + (Get-OtherSystemArgs) + @(
         "--paths",     $root,
         # The native engine and its pinned OpenSSL, as in the app (see Get-PyInstallerArgs).
         "--paths",     "$root\gfglock\core",

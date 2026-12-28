@@ -3,6 +3,7 @@
 
 package io.github.shahfaisalgfg.gfglock.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -17,6 +18,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -84,10 +86,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfgroyal.kit.ChipRow
 import com.gfgroyal.kit.EmptyState
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgMotion
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GfgSwitch
@@ -96,6 +100,7 @@ import com.gfgroyal.kit.GfgTheme
 import com.gfgroyal.kit.GlassDialog
 import com.gfgroyal.kit.GlassSheet
 import com.gfgroyal.kit.Illustration
+import com.gfgroyal.kit.MorphLoader
 import com.gfgroyal.kit.PillButton
 import com.gfgroyal.kit.PillKind
 import com.gfgroyal.kit.SettingsRow
@@ -103,12 +108,14 @@ import com.gfgroyal.kit.TintedCard
 import com.gfgroyal.kit.staggeredEntrance
 import io.github.shahfaisalgfg.gfglock.R
 import io.github.shahfaisalgfg.gfglock.Settings
+import io.github.shahfaisalgfg.gfglock.browse.FileKind
 import io.github.shahfaisalgfg.gfglock.browse.Item
-import io.github.shahfaisalgfg.gfglock.browse.PictureCache
+import io.github.shahfaisalgfg.gfglock.files.MediaOriginals
 import io.github.shahfaisalgfg.gfglock.files.Mode
 import io.github.shahfaisalgfg.gfglock.files.Passwords
 import io.github.shahfaisalgfg.gfglock.format.Algorithm
 import io.github.shahfaisalgfg.gfglock.format.vault.Entry
+import io.github.shahfaisalgfg.gfglock.vaults.BiometricKeys
 import io.github.shahfaisalgfg.gfglock.vaults.RecoveryKey
 import io.github.shahfaisalgfg.gfglock.vaults.RecoveryKeyFile
 import io.github.shahfaisalgfg.gfglock.vaults.VaultDocumentsProvider
@@ -122,15 +129,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The Vaults tab: the vault being browsed, or the list. [listState] and [browserState] drive the collapsing title. */
+/** The Vaults tab: the vault being browsed, which [onClose] leaves, or the list. [listState] and [browserState] drive the collapsing title. */
 @Composable
-fun VaultsTab(model: VaultsViewModel, listState: LazyListState, browserState: LazyListState, contentPadding: PaddingValues) {
+fun VaultsTab(model: VaultsViewModel, listState: LazyListState, browserState: LazyListState, contentPadding: PaddingValues, onClose: () -> Unit = model::close) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val vaults by model.vaults.collectAsStateWithLifecycle()
     val browsing = ui.browsing
     val browsed = browsing?.let { b -> vaults.firstOrNull { it.id == b.id && it.open } }
     if (browsing != null && browsed != null) {
-        VaultBrowser(model, browsing, browsed, ui.busy, browserState, contentPadding)
+        VaultBrowser(model, browsing, browsed, ui.busy, browserState, contentPadding, onClose)
     } else {
         VaultList(model, vaults, ui.busy, listState, contentPadding)
     }
@@ -154,7 +161,7 @@ private fun VaultList(model: VaultsViewModel, vaults: List<VaultInfo>, busy: Str
             Row(Modifier.staggeredEntrance(0), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(stringResource(R.string.new_vault), { creating = true }, Modifier.weight(1f), icon = icon(R.drawable.ic_add))
                 PillButton(stringResource(R.string.import_vault_short), { importer.launch(null) }, Modifier.weight(1f), kind = PillKind.Tonal,
-                    icon = icon(R.drawable.ic_folder))
+                    icon = GfgIcons.Folder)
             }
         }
         busy?.let { label -> item(key = "busy") { BusyBanner(label) } }
@@ -196,7 +203,7 @@ private fun VaultList(model: VaultsViewModel, vaults: List<VaultInfo>, busy: Str
 private fun InAppNotice(place: VaultPlace, onMove: () -> Unit) {
     TintedCard(Modifier.fillMaxWidth(), color = Status.attentionCard) {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon(R.drawable.ic_warning), contentDescription = null, tint = Status.attention)
+            Icon(GfgIcons.Warning, contentDescription = null, tint = Status.attention)
             Spacer(Modifier.width(12.dp))
             Text(stringResource(R.string.vaults_in_app), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
@@ -270,7 +277,7 @@ fun LockBadge(open: Boolean, modifier: Modifier = Modifier) {
     ) {
         AnimatedContent(open, transitionSpec = { (fadeIn(GfgMotion.fade()) + scaleIn(initialScale = 0.6f)) togetherWith fadeOut(GfgMotion.fade()) },
             label = "badge icon") { unlocked ->
-            Icon(icon(if (unlocked) R.drawable.ic_lock_open else R.drawable.ic_lock), contentDescription = null,
+            Icon(if (unlocked) GfgIcons.LockOpen else GfgIcons.Lock, contentDescription = null,
                 tint = if (unlocked) MaterialTheme.colorScheme.surface else tint, modifier = Modifier.graphicsLayer { rotationZ = -tilt })
         }
     }
@@ -279,61 +286,92 @@ fun LockBadge(open: Boolean, modifier: Modifier = Modifier) {
 /** [onDone] after an unlock is started; [onCancel] when the user backs out. */
 @Composable
 fun UnlockDialog(model: VaultsViewModel, vault: VaultInfo, onDone: () -> Unit, onCancel: () -> Unit = onDone) {
+    val reset = stringResource(R.string.biometric_reset)
+    SecretDialog(vault, stringResource(R.string.unlock_vault, vault.name), stringResource(R.string.unlock), model.biometric, onCancel,
+        onSecret = { secret, recovery -> onDone(); model.unlock(vault.id, secret, recovery) },
+        onBiometric = { cipher -> onDone(); model.unlockWithBiometric(vault.id, cipher) },
+        onBiometricReset = { model.setBiometric(vault.id, false); model.say(reset) })
+}
+
+/**
+ * Asks for [vault]'s password or, with [offerRecovery], its recovery key, or for the fingerprint or face that opens
+ * it, where that is set up, which it asks for at once. [problem] says why the last answer wasn't taken.
+ */
+@Composable
+fun SecretDialog(
+    vault: VaultInfo,
+    title: String,
+    action: String,
+    keys: BiometricKeys,
+    onCancel: () -> Unit,
+    onSecret: (secret: String, recovery: Boolean) -> Unit,
+    onBiometric: (Cipher) -> Unit,
+    onBiometricReset: () -> Unit,
+    offerRecovery: Boolean = true,
+    problem: String = "",
+    busy: Boolean = false,
+) {
     var secret by rememberSaveable { mutableStateOf("") }
     var recovery by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current as FragmentActivity
-    val canBiometric = vault.biometric && model.biometric.usable(vault.id) &&
+    val canBiometric = vault.biometric && keys.usable(vault.id) &&
         BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-    val unlock = { if (secret.isNotEmpty()) { onDone(); model.unlock(vault.id, secret, recovery) } }
+    val submit = { if (secret.isNotEmpty() && !busy) onSecret(secret, recovery) }
+    val prompt = { promptBiometric(activity, keys, vault, title, onBiometric, onBiometricReset) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (canBiometric && !asked) prompt()
+        asked = true
+    }
     GlassDialog(
         onDismiss = onCancel,
-        title = stringResource(R.string.unlock_vault, vault.name),
+        title = title,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (recovery) {
                     GfgTextField(secret, { secret = it }, stringResource(R.string.recovery_key),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
                 } else {
-                    PasswordField(secret, { secret = it }, stringResource(R.string.password), onDone = unlock)
+                    PasswordField(secret, { secret = it }, stringResource(R.string.password), onDone = submit)
                 }
-                ButtonRow {
-                    PillButton(stringResource(if (recovery) R.string.use_password else R.string.use_recovery_key),
-                        { recovery = !recovery; secret = "" }, kind = PillKind.Ghost)
-                    if (canBiometric) {
-                        PillButton(stringResource(R.string.use_biometric), {
-                            promptBiometric(activity, model, vault) { cipher ->
-                                onDone()
-                                model.unlockWithBiometric(vault.id, cipher)
-                            }
-                        }, kind = PillKind.Tonal, icon = icon(R.drawable.ic_fingerprint))
+                if (busy) MorphLoader(size = 36.dp, label = stringResource(R.string.checking_password))
+                else if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (offerRecovery || canBiometric) {
+                    ButtonRow {
+                        if (offerRecovery) {
+                            PillButton(stringResource(if (recovery) R.string.use_password else R.string.use_recovery_key),
+                                { recovery = !recovery; secret = "" }, kind = PillKind.Ghost)
+                        }
+                        if (canBiometric) {
+                            PillButton(stringResource(R.string.use_biometric), prompt, enabled = !busy, kind = PillKind.Tonal, icon = GfgIcons.Fingerprint)
+                        }
                     }
                 }
             }
         },
         buttons = {
             PillButton(stringResource(R.string.cancel), onCancel, kind = PillKind.Ghost)
-            PillButton(stringResource(R.string.unlock), unlock, enabled = secret.isNotEmpty())
+            PillButton(action, submit, enabled = secret.isNotEmpty() && !busy)
         },
     )
 }
 
-private fun promptBiometric(activity: FragmentActivity, model: VaultsViewModel, vault: VaultInfo, onUnlocked: (Cipher) -> Unit) {
+private fun promptBiometric(activity: FragmentActivity, keys: BiometricKeys, vault: VaultInfo, title: String, onAccepted: (Cipher) -> Unit, onReset: () -> Unit) {
     val cipher = try {
-        model.biometric.decryptCipher(vault.id)
+        keys.decryptCipher(vault.id)
     } catch (error: GeneralSecurityException) {
         // A new fingerprint or face was enrolled: the Keystore dropped the key, so the password is needed.
-        model.setBiometric(vault.id, false)
-        model.say(activity.getString(R.string.biometric_reset))
+        onReset()
         return
     }
     val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-            result.cryptoObject?.cipher?.let(onUnlocked)
+            result.cryptoObject?.cipher?.let(onAccepted)
         }
     })
     prompt.authenticate(
         BiometricPrompt.PromptInfo.Builder()
-            .setTitle(activity.getString(R.string.unlock_vault, vault.name))
+            .setTitle(title)
             .setNegativeButtonText(activity.getString(R.string.use_password))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build(),
@@ -437,9 +475,9 @@ fun RecoveryKeyDialog(recovery: RecoveryKey, onDone: () -> Unit) {
                         copySensitive(context, recovery.key)
                         // Android 13 and later confirm a copy themselves.
                         status = if (Build.VERSION.SDK_INT < 33) copied else ""
-                    }, kind = PillKind.Tonal, icon = icon(R.drawable.ic_copy))
+                    }, kind = PillKind.Tonal, icon = GfgIcons.Copy)
                     PillButton(stringResource(R.string.save_file), { saver.launch(RecoveryKeyFile.fileName(recovery.vaultName, LocalDate.now())) },
-                        kind = PillKind.Tonal, icon = icon(R.drawable.ic_save))
+                        kind = PillKind.Tonal, icon = GfgIcons.Download)
                 }
                 if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall, color = quiet())
             }
@@ -474,102 +512,168 @@ private fun VaultBrowser(
     busy: String?,
     listState: LazyListState,
     contentPadding: PaddingValues,
+    onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     var settings by rememberSaveable { mutableStateOf(false) }
     var newFolder by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Entry?>(null) }
-    var deleting by remember { mutableStateOf<Entry?>(null) }
+    var deleting by remember { mutableStateOf<List<Entry>>(emptyList()) }
     val adder = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { model.addFiles(it) }
     val noApp = stringResource(R.string.no_app_opens)
     val pictures = remember(browsing.id) { model.pictures(browsing.id) }
-    BackHandler { if (!model.up()) model.close() }
-    LaunchedEffect(browsing.path) { listState.scrollToItem(0) }
+    val open = { item: Item, ask: Boolean ->
+        val files = browsing.shown.filter { !it.isDir }.associateWith { OpenFile(it.id.toUri(), it.name, vault.appChanges) }
+        val file = files.getValue(item)
+        val all = files.values.toList()
+        if (!(if (ask) Opener.openWith(context, file, all) else Opener.open(context, file, all))) model.say(noApp)
+    }
+    val tap = { item: Item, entry: Entry ->
+        when {
+            browsing.selecting -> model.toggle(item)
+            entry.isDir -> model.browse(browsing.id, entry.path)
+            else -> open(item, false)
+        }
+    }
+    val more: @Composable (Item, Entry) -> Unit = { item, entry ->
+        EntryMenu(entry, onOpenWith = { open(item, true) }, onExport = { model.export(listOf(entry)) }, onRename = { renaming = entry },
+            onSelect = if (browsing.selecting) null else ({ model.toggle(item) }), onDelete = { deleting = listOf(entry) })
+    }
+    BackHandler { if (!model.up()) onClose() }
+    LaunchedEffect(browsing.path, browsing.kind) { listState.scrollToItem(0) }
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = screenPadding(contentPadding, titled = true),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (!model.up()) model.close() }) {
+                IconButton(onClick = { if (!model.up()) onClose() }) {
                     Icon(icon(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                 }
                 Spacer(Modifier.width(4.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(browsing.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() })
-                    if (browsing.path.isNotEmpty()) {
-                        Text(browsing.path.replace("/", " / "), style = MaterialTheme.typography.bodyMedium, color = quiet(), maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                IconButton({ newFolder = true }) { Icon(icon(R.drawable.ic_folder_add), stringResource(R.string.new_folder)) }
-                IconButton({ settings = true }) { Icon(icon(R.drawable.ic_settings), stringResource(R.string.vault_settings)) }
-                IconButton({ model.lock(browsing.id) }) { Icon(icon(R.drawable.ic_lock), stringResource(R.string.lock), tint = Status.attention) }
+                Text(browsing.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() })
+                IconButton({ settings = true }) { Icon(GfgIcons.Settings, stringResource(R.string.vault_settings)) }
+                IconButton({ model.lock(browsing.id) }) { Icon(GfgIcons.Lock, stringResource(R.string.lock), tint = Status.attention) }
+            }
+        }
+        if (browsing.path.isNotEmpty()) {
+            item(key = "trail") {
+                val folders = browsing.path.split('/')
+                Breadcrumbs(listOf(browsing.name) + folders) { model.browse(browsing.id, folders.take(it).joinToString("/")) }
             }
         }
         item(key = "actions") {
             PillButton(stringResource(R.string.add_files), { adder.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), icon = icon(R.drawable.ic_add))
         }
-        busy?.let { label -> item(key = "busy") { BusyBanner(label) } }
-        if (browsing.entries.isEmpty()) {
-            item(key = "empty") {
-                EmptyState(Illustration.Files, title = stringResource(R.string.empty_folder_title), body = stringResource(R.string.empty_folder),
-                    actionLabel = stringResource(R.string.add_files), onAction = { adder.launch(arrayOf("*/*")) })
+        item(key = "tools") {
+            if (browsing.selecting) {
+                SelectionHeader(model, browsing) {
+                    // One file or folder: its menu (the grid's tiles have no room for a button of their own).
+                    val id = browsing.selected.singleOrNull()
+                    browsing.shown.firstOrNull { it.id == id }?.let { item -> browsing.entries[id]?.let { more(item, it) } }
+                }
+            } else {
+                Toolbar(model, browsing, onNewFolder = if (browsing.kind == null) ({ newFolder = true }) else null)
             }
-        } else {
-            items(browsing.entries, key = { "entry:" + it.path }) { entry ->
-                EntryRow(entry, model.documentUri(browsing.id, entry), pictures, onOpen = {
-                    if (entry.isDir) {
-                        model.browse(browsing.id, entry.path)
-                    } else {
-                        val files = browsing.entries.filter { !it.isDir }.associateWith { OpenFile(model.documentUri(browsing.id, it), it.name) }
-                        if (!Opener.open(context, files.getValue(entry), files.values.toList())) model.say(noApp)
+        }
+        if (browsing.searchOpen) item(key = "search") { SearchBox(model, browsing, stringResource(R.string.search_vault)) }
+        item(key = "kinds") {
+            ChipRow(listOf(null to stringResource(R.string.show_all), FileKind.VIDEO to stringResource(R.string.videos), FileKind.AUDIO to stringResource(R.string.music),
+                FileKind.IMAGE to stringResource(R.string.pictures)), browsing.kind, model::setKind)
+        }
+        busy?.let { label -> item(key = "busy") { BusyBanner(label) } }
+        when {
+            browsing.loading -> Unit
+            browsing.shown.isEmpty() -> item(key = "empty") {
+                when {
+                    browsing.query.isNotBlank() -> EmptyState(Illustration.Files, stringResource(R.string.nothing_found), stringResource(R.string.nothing_found_body))
+                    browsing.path.isEmpty() && browsing.kind == null -> EmptyState(Illustration.Files, stringResource(R.string.empty_folder_title),
+                        stringResource(R.string.empty_folder), actionLabel = stringResource(R.string.add_files), onAction = { adder.launch(arrayOf("*/*")) })
+                    else -> EmptyState(Illustration.Files, stringResource(R.string.folder_empty_title), stringResource(R.string.folder_empty_body))
+                }
+            }
+            browsing.grid -> {
+                // Videos, songs, and pictures as wide cards, like Media Downloader's Library; a folder as the phone's folders.
+                val columns = if (browsing.kind != null) MEDIA_COLUMNS else GRID_COLUMNS
+                items(browsing.shown.chunked(columns), key = { row -> "row-" + row.first().id }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { item ->
+                            val entry = browsing.entries.getValue(item.id)
+                            val picked = item.id in browsing.selected
+                            if (browsing.kind != null) {
+                                MediaCard(item, picked, Modifier.weight(1f), pictures, onClick = { tap(item, entry) }, onLongClick = { model.toggle(item) }) { more(item, entry) }
+                            } else {
+                                ItemTile(item, picked, Modifier.weight(1f), pictures, onClick = { tap(item, entry) }, onLongClick = { model.toggle(item) })
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                }, onExport = { model.export(entry) }, onRename = { renaming = entry }, onDelete = { deleting = entry })
+                }
+            }
+            else -> items(browsing.shown, key = { it.id }) { item ->
+                val entry = browsing.entries.getValue(item.id)
+                FileRow(item, onClick = { tap(item, entry) }, onClickLabel = stringResource(R.string.open_folder, entry.name), onLongClick = { model.toggle(item) },
+                    picked = item.id in browsing.selected, pictures = pictures) { more(item, entry) }
             }
         }
     }
     if (newFolder) NameDialog(stringResource(R.string.new_folder), "", onDone = { name -> newFolder = false; name?.let(model::newFolder) })
     renaming?.let { entry -> NameDialog(stringResource(R.string.rename), entry.name, onDone = { name -> renaming = null; name?.let { model.rename(entry, it) } }) }
-    deleting?.let { entry ->
-        GlassDialog(
-            onDismiss = { deleting = null },
-            title = stringResource(R.string.delete_item, entry.name),
-            text = { Text(stringResource(R.string.delete_item_hint), style = MaterialTheme.typography.bodyMedium) },
-            buttons = {
-                PillButton(stringResource(R.string.cancel), { deleting = null }, kind = PillKind.Ghost)
-                PillButton(stringResource(R.string.delete), { deleting = null; model.delete(entry) }, kind = PillKind.Danger)
-            },
-        )
-    }
+    if (deleting.isNotEmpty()) DeleteEntriesDialog(deleting, onDone = { deleting = emptyList() }) { model.delete(deleting) }
     if (settings) VaultSettingsSheet(model, vault, onDone = { settings = false })
 }
 
+private const val MEDIA_COLUMNS = 2
+
+/** Has Android ask whether the originals this app may only read can be deleted, all at once. */
 @Composable
-private fun EntryRow(
-    entry: Entry,
-    uri: Uri,
-    pictures: PictureCache,
-    onOpen: () -> Unit,
-    onExport: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
+fun OriginalsQuestion(model: VaultsViewModel, entries: List<Uri>) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { model.originalsAsked(it.resultCode == Activity.RESULT_OK) }
+    LaunchedEffect(entries) {
+        if (entries.isNotEmpty()) MediaOriginals.question(context.contentResolver, entries)?.let { ask.launch(IntentSenderRequest.Builder(it).build()) }
+    }
+}
+
+/** The three dots of a file or folder in a vault, and their menu; [onSelect] is null while files are being selected. */
+@Composable
+private fun EntryMenu(entry: Entry, onOpenWith: () -> Unit, onExport: () -> Unit, onRename: () -> Unit, onSelect: (() -> Unit)?, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val item = remember(entry, uri) { Item(uri.toString(), entry.name, entry.isDir, if (entry.isDir) -1 else entry.size, entry.mtimeNs / 1_000_000) }
-    FileRow(item, onClick = onOpen, onClickLabel = stringResource(R.string.open_folder, entry.name), pictures = pictures) {
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(icon(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.more_actions_for, entry.name), tint = quiet())
-            }
-            DropdownMenu(menu, onDismissRequest = { menu = false }, shape = GfgShapes.field,
-                containerColor = GfgTheme.colors.glassSolid) {
-                if (!entry.isDir) DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = { menu = false; onExport() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; onRename() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
-                    onClick = { menu = false; onDelete() })
-            }
+    Box {
+        MoreButton(entry.name) { menu = true }
+        DropdownMenu(menu, onDismissRequest = { menu = false }, shape = GfgShapes.field, containerColor = GfgTheme.colors.glassSolid) {
+            val option = @Composable { label: Int, run: () -> Unit -> DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; run() }) }
+            if (!entry.isDir && FileKind.of(entry.name) != FileKind.APP) option(R.string.open_with, onOpenWith)
+            option(R.string.export, onExport)
+            option(R.string.rename, onRename)
+            onSelect?.let { option(R.string.select, it) }
+            DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; onDelete() })
         }
     }
+}
+
+/** The bar for files selected in a vault. */
+@Composable
+fun VaultSelectionBar(model: VaultsViewModel, browsing: Browsing) {
+    var deleting by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    ActionBar {
+        BarAction(GfgIcons.Download, R.string.export) { model.export(browsing.selectedEntries) }
+        BarAction(GfgIcons.SelectAll, R.string.show_all, onClick = model::selectAll)
+        BarAction(GfgIcons.Delete, R.string.delete, danger = true) { deleting = browsing.selectedEntries }
+    }
+    if (deleting.isNotEmpty()) DeleteEntriesDialog(deleting, onDone = { deleting = emptyList() }) { model.delete(deleting) }
+}
+
+@Composable
+private fun DeleteEntriesDialog(entries: List<Entry>, onDone: () -> Unit, onDelete: () -> Unit) {
+    GlassDialog(
+        onDismiss = onDone,
+        title = entries.singleOrNull()?.let { stringResource(R.string.delete_item, it.name) } ?: pluralStringResource(R.plurals.delete_items_title, entries.size, entries.size),
+        text = { Text(stringResource(R.string.delete_item_hint), style = MaterialTheme.typography.bodyMedium) },
+        buttons = {
+            PillButton(stringResource(R.string.cancel), onDone, kind = PillKind.Ghost)
+            PillButton(stringResource(R.string.delete), { onDelete(); onDone() }, kind = PillKind.Danger)
+        },
+    )
 }
 
 @Composable
@@ -627,11 +731,17 @@ private fun VaultSettingsSheet(model: VaultsViewModel, vault: VaultInfo, onDone:
                 if (canBiometric) {
                     SheetDivider()
                     SettingsRow(stringResource(R.string.biometric_unlock),
-                        icon = icon(R.drawable.ic_fingerprint), onClick = { model.setBiometric(vault.id, !vault.biometric) },
+                        icon = GfgIcons.Fingerprint, onClick = { model.setBiometric(vault.id, !vault.biometric) },
                         trailing = { GfgSwitch(vault.biometric, null) })
                 }
             }
             SheetGroup(stringResource(R.string.other_apps)) {
+                SettingsRow(stringResource(R.string.in_files_app), subtitle = stringResource(R.string.in_files_app_hint),
+                    onClick = { model.setInFilesApp(vault.id, !vault.inFilesApp) }, trailing = { GfgSwitch(vault.inFilesApp, null) })
+                SheetDivider()
+                SettingsRow(stringResource(R.string.app_changes), subtitle = stringResource(R.string.app_changes_hint),
+                    onClick = { model.setAppChanges(vault.id, !vault.appChanges) }, trailing = { GfgSwitch(vault.appChanges, null) })
+                SheetDivider()
                 SettingsRow(stringResource(R.string.takes_locked_files), subtitle = stringResource(R.string.takes_locked_files_hint),
                     onClick = { model.setTakesLockedFiles(vault.id, !vault.takesLockedFiles) },
                     trailing = { GfgSwitch(vault.takesLockedFiles, null) })
@@ -657,7 +767,7 @@ private fun VaultSettingsSheet(model: VaultsViewModel, vault: VaultInfo, onDone:
                 SheetDivider()
                 SettingsRow(stringResource(R.string.repair), onClick = { onDone(); model.repair(vault.id) })
                 SheetDivider()
-                SettingsRow(stringResource(R.string.export_vault), icon = icon(R.drawable.ic_save), onClick = { exporter.launch(null) })
+                SettingsRow(stringResource(R.string.export_vault), icon = GfgIcons.Download, onClick = { exporter.launch(null) })
             }
             PillButton(stringResource(R.string.delete_vault), { deleting = true }, Modifier.fillMaxWidth(), kind = PillKind.Danger)
             Spacer(Modifier.height(8.dp))

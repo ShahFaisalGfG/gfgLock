@@ -1,0 +1,29 @@
+gfgLock encrypts files and folders with a password, and keeps private ones in vaults that only you can open. It is free and open source, with no accounts, no ads, and no tracking.
+
+FILES
+• Encrypt and decrypt files and whole folders where they are, or into a folder you choose
+• A built-in file browser for the phone, SD cards, and USB drives, with search, sorting, and Pictures, Movies, and Music
+• Share files to gfgLock from any app
+• Each result is checked before an original is deleted
+
+VAULTS
+• An encrypted space with its own password, for photos, videos, documents, anything
+• Unlock with the password, your fingerprint, or your face, and keep a recovery key for a forgotten password
+• See pictures, videos, and songs with thumbnails made in memory only
+• Locks by itself: after a while, or when the screen turns off
+• Take new files while locked, from apps you allow
+• Other apps can read a file you open but not change it, unless you let them
+
+THE SAME FILES ON YOUR PC
+gfgLock for Windows opens the same encrypted files and the same vaults.
+
+SECURITY
+• AES-256-GCM or ChaCha20-Poly1305, with keys made from your password by Argon2id
+• Changed or damaged files are detected
+• Screenshots are blocked by default
+• Nobody can reset a password. Without it and the recovery key, the files stay encrypted.
+
+WHY IT ASKS FOR ALL FILES ACCESS
+gfgLock encrypts files where they are, in any folder you pick. Android allows that only with All files access. Files never leave your phone, and without the access you can still encrypt files you pick or share.
+
+Source code: https://github.com/ShahFaisalGfG/gfgLock

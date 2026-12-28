@@ -41,6 +41,7 @@ data class HomeState(
     val algorithm: Algorithm = Algorithm.GCM,
     val keySetting: KeySetting = KeySetting.STANDARD,
     val deleteOriginals: Boolean = true,
+    val removeOriginals: Boolean = true,
     val forceSimpleEffects: Boolean = false,
     val secureWindows: Boolean = true,
     val pending: PendingFiles? = null,
@@ -56,7 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         mutableState.update {
             it.copy(folderName = settings.outputTree?.let(::folderName), algorithm = settings.algorithm,
-                keySetting = settings.keySetting, deleteOriginals = settings.deleteOriginals,
+                keySetting = settings.keySetting, deleteOriginals = settings.deleteOriginals, removeOriginals = settings.removeOriginals,
                 forceSimpleEffects = settings.forceSimpleEffects, secureWindows = settings.secureWindows)
         }
     }
@@ -147,6 +148,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDeleteOriginals(on: Boolean) {
         settings.deleteOriginals = on
         mutableState.update { it.copy(deleteOriginals = on) }
+    }
+
+    fun setRemoveOriginals(on: Boolean) {
+        settings.removeOriginals = on
+        mutableState.update { it.copy(removeOriginals = on) }
     }
 
     fun setForceSimpleEffects(on: Boolean) {

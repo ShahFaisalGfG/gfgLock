@@ -16,7 +16,7 @@ from gfglock.utils.console import safe_print
 if TYPE_CHECKING:
     from gfglock.core.py_cipher import StopToken
 
-# ── Locate and load the .pyd ──────────────────────────────────────────────────
+# ── Locate and load the module ──────────────────────────────────────────────────
 
 def _core_dir() -> str:
     """Return the directory that contains this file (gfglock/core/)."""
@@ -49,7 +49,7 @@ try:
 except ModuleNotFoundError:
     _native = None
     NATIVE_AVAILABLE = False
-except ImportError as load_error:  # the module is there but failed to load, e.g. a missing OpenSSL DLL
+except ImportError as load_error:  # the module is there but failed to load, e.g. a missing OpenSSL library
     safe_print(f"gfglock_native could not be loaded ({load_error}); using the Python fallback")
     _native = None
     NATIVE_AVAILABLE = False

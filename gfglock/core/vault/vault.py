@@ -6,8 +6,10 @@
 #                         key from the master key, for a vault that takes files while locked its
 #                         X25519 public key and the private key wrapped by the master key, and a
 #                         MAC over all of it
+#   vault.gfgv.copy       the same again: without a header nothing opens the vault
 #   index.gfgvi(.journal) the folder tree (index.py)
 #   data\ab\<id>          one blob per file (blob.py)
+#   undo\<id>             a file's old parts while a program saves into it (undo.py)
 #   inbox\<id>            files added while the vault was locked, sealed to its public key
 #
 # The header's MAC uses a key derived from the master key, so a header changed on disk (a lowered
@@ -24,6 +26,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -37,11 +40,13 @@ from secrets import token_bytes
 
 from gfglock.core.format_v2 import DEFAULT_KDF, KdfParams
 from gfglock.core.vault import keys
-from gfglock.core.vault.blob import CHUNK_SIZE, Blob, BlobError, BlobMeta, blob_path
+from gfglock.core.vault.blob import CHUNK_SIZE, KIND_MASTER, Blob, BlobError, BlobMeta, blob_path, undo_path
 from gfglock.core.vault.index import Entry, VaultIndex, VaultPathError, clean_path
-from gfglock.core.vault.keys import VaultKeyError
+from gfglock.core.vault.keys import NamedError, VaultKeyError
+from gfglock.core.vault.undo import UNDO_FOLDER
 
 VAULT_FILE = "vault.gfgv"
+HEADER_COPY = "vault.gfgv.copy"
 FORMAT = "gfgLock vault"
 FORMAT_VERSION = 2
 ID_SIZE = 16
@@ -57,8 +62,12 @@ Progress = Callable[[int, int], None]  # (bytes done, bytes in all)
 Stop = Callable[[], bool]
 
 
-class VaultError(ValueError):
+class VaultError(NamedError):
     """Anything a vault operation reports to the user, in plain words."""
+
+
+class VaultVersionError(VaultError):
+    """A vault another version of gfgLock made."""
 
 
 def _b64(data: bytes) -> str:
@@ -116,18 +125,40 @@ class VaultHeader:
             raise VaultError("the vault's header was changed outside gfgLock")
 
     def save(self, folder: Path) -> None:
-        """Write vault.gfgv atomically."""
+        """Write vault.gfgv atomically, and then its copy."""
         data = self._fields() | {"mac": _b64(self.mac)}
         temp = folder / (VAULT_FILE + ".tmp")
-        with open(temp, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp, folder / VAULT_FILE)
+        for name in (VAULT_FILE, HEADER_COPY):
+            with open(temp, "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, folder / name)
+
+    def check_copy(self, folder: Path) -> None:
+        """Make the header's copy, or bring it up to date: an old one would keep an old password working."""
+        try:
+            same = (folder / HEADER_COPY).read_bytes() == (folder / VAULT_FILE).read_bytes()
+        except OSError:
+            same = False
+        if not same:
+            self.save(folder)
 
     @staticmethod
     def load(folder: Path) -> VaultHeader:
-        path = folder / VAULT_FILE
+        """The vault's header, or its copy when the header is missing or damaged."""
+        try:
+            return VaultHeader._read(folder / VAULT_FILE)
+        except VaultVersionError:
+            raise
+        except VaultError as error:
+            try:
+                return VaultHeader._read(folder / HEADER_COPY)
+            except VaultError:
+                raise error from error.__cause__
+
+    @staticmethod
+    def _read(path: Path) -> VaultHeader:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError as error:
@@ -138,9 +169,9 @@ class VaultHeader:
             raise VaultError("this folder isn't a vault")
         version = data.get("version")
         if isinstance(version, int) and version < FORMAT_VERSION:
-            raise VaultError("this vault was made by an early test version of gfgLock and can't be opened by this one")
+            raise VaultVersionError("this vault was made by an early test version of gfgLock and can't be opened by this one")
         if version != FORMAT_VERSION:
-            raise VaultError("this vault needs a newer gfgLock")
+            raise VaultVersionError("this vault needs a newer gfgLock")
         try:
             kdf = KdfParams(int(data["kdf"]["memory_kib"]), int(data["kdf"]["iterations"]), int(data["kdf"]["lanes"]))
             kdf.check()
@@ -158,7 +189,7 @@ class VaultHeader:
 
 def is_vault(folder: Path) -> bool:
     """True when the folder holds a vault header."""
-    return (folder / VAULT_FILE).is_file()
+    return (folder / VAULT_FILE).is_file() or (folder / HEADER_COPY).is_file()
 
 
 class Vault:
@@ -218,14 +249,15 @@ class Vault:
         unlocked.index.save()
         return unlocked, keys.format_recovery_key(recovery)
 
-    def unlock(self, password: str) -> UnlockedVault:
-        """The vault unlocked with its password; VaultError when the password is wrong."""
+    def unlock(self, password: str, reading: bool = False) -> UnlockedVault:
+        """The vault unlocked with its password; VaultError when the password is wrong. With `reading`,
+        another gfgLock has it open, and this one changes nothing on the disk."""
         kek = keys.password_kek(password, self.header.kdf, self.header.salt)
         try:
             master = keys.open_sealed(kek, self.header.password_slot, _PASSWORD_AAD + self.header.vault_id, "")
         except VaultKeyError as error:
             raise VaultError("wrong password") from error
-        return self._unlocked(master)
+        return self._unlocked(master, reading)
 
     def check_password(self, password: str) -> bool:
         """True when the password opens this vault. Only the key is unwrapped: no file or list of files is
@@ -251,9 +283,9 @@ class Vault:
             raise VaultError("that recovery key belongs to another vault") from error
         return self._unlocked(master)
 
-    def _unlocked(self, master: bytes) -> UnlockedVault:
+    def _unlocked(self, master: bytes, reading: bool = False) -> UnlockedVault:
         self.header.verify(master)
-        return UnlockedVault(self.folder, self.header, master)
+        return UnlockedVault(self.folder, self.header, master, reading)
 
     def add_locked(self, source: Path, into: str = DEFAULT_INBOX_FOLDER, pinned: str = "",
                    progress: Progress | None = None, stop: Stop | None = None) -> Path:
@@ -315,7 +347,7 @@ def _copy_into(source: Path, blob: Blob, target: Path, progress: Progress | None
 class UnlockedVault:
     """An unlocked vault: its master key, its folder tree, and the operations on its files."""
 
-    def __init__(self, folder: Path, header: VaultHeader, master: bytes) -> None:
+    def __init__(self, folder: Path, header: VaultHeader, master: bytes, reading: bool = False) -> None:
         self.folder = folder
         self.header = header
         self._master = master
@@ -323,13 +355,58 @@ class UnlockedVault:
         self.name = keys.open_sealed(keys.subkey(master, _NAME_KEY), header.name_slot, _NAME_AAD + header.vault_id,
                                      "the vault's header is damaged").decode("utf-8")
         self.index = VaultIndex(folder, keys.subkey(master, b"gfgLock vault index key"), header.vault_id)
-        self.index.load()
+        self.index.load(reading)
+        if not reading:
+            header.check_copy(folder)
+            self._undo_cut_off_saves()
+            if self.index.from_backup:
+                self._list_again()
 
     def _open_private(self) -> bytes | None:
         if not self.header.private_slot:
             return None
         return keys.open_sealed(self._master, self.header.private_slot, _PRIVATE_AAD + self.header.vault_id,
                                 "the vault's header is damaged")
+
+    def _undo_cut_off_saves(self) -> None:
+        """Put back the files whose last save a crash or a power cut stopped halfway."""
+        folder = self.folder / UNDO_FOLDER
+        for undo in sorted(folder.iterdir()) if folder.is_dir() else []:
+            try:
+                found = Blob.recover(blob_path(self.folder, bytes.fromhex(undo.name)), undo, self._master)
+            except (OSError, ValueError):
+                continue  # tried again at the next unlock
+            entry = next((e for e in self.index.files() if e.file_id == undo.name), None)
+            if found is not None and entry is not None and (entry.size, entry.version) != found:
+                self.index.put(replace(entry, size=found[0], version=found[1]))
+
+    def _list_again(self) -> None:
+        """The index was damaged and the one before it is in use: list the files added since, and drop the
+        ones deleted since."""
+        listed = {e.file_id: e for e in self.index.files()}
+        there = {p.name: p for p in (self.folder / "data").glob("*/*")}
+        for file_id in listed.keys() - there.keys():
+            self.index.remove(listed[file_id].path)
+        for file_id in sorted(there.keys() - listed.keys()):
+            entry = self._entry_of(there[file_id])
+            if entry is not None:
+                self.index.put(replace(entry, path=self.index.unique_path(entry.path)))
+        self.index.save()
+
+    def _entry_of(self, blob_file: Path) -> Entry | None:
+        """A blob's entry from what it says about itself; None when it can't be read. One whose details are
+        damaged, but not its content, is named after its id."""
+        try:
+            with Blob.open(blob_file, self._master, private_key=self._private) as blob:
+                file_id, size, version = blob.file_id, blob.size, blob.version
+        except (BlobError, VaultKeyError, OSError):
+            return None
+        try:
+            meta = Blob.read_meta(blob_file, self._master, self._private)[2]
+        except (BlobError, VaultKeyError, OSError):
+            now = time.time_ns()
+            meta = BlobMeta(f"Recovered/{file_id.hex()[:8]}", now, now)
+        return Entry(meta.path, "file", file_id.hex(), size, meta.mtime_ns, meta.ctime_ns, version=version)
 
     @property
     def vault_id(self) -> str:
@@ -371,8 +448,16 @@ class UnlockedVault:
         target = blob_path(self.folder, file_id)
         blob = Blob.create(target, self._master, BlobMeta(dest, stat.st_mtime_ns, stat.st_ctime_ns), file_id)
         _copy_into(source, blob, target, progress, stop)
-        return self.index.put(Entry(dest, "file", file_id.hex(), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
-                                    version=blob.version))
+        return self._list(target, Entry(dest, "file", file_id.hex(), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns,
+                                        version=blob.version))
+
+    def _list(self, blob: Path, entry: Entry) -> Entry:
+        """Put a new blob's entry in the index; a blob that can't be listed (the vault was locked) goes."""
+        try:
+            return self.index.put(entry)
+        except BaseException:
+            blob.unlink(missing_ok=True)
+            raise
 
     def create_file(self, path: str, attributes: int = 0) -> tuple[Entry, Blob]:
         """A new, empty file at `path` (which must be free), open for writing."""
@@ -380,7 +465,8 @@ class UnlockedVault:
             raise VaultError("something with that name is already there")
         now = time.time_ns()
         file_id = token_bytes(ID_SIZE)
-        blob = Blob.create(blob_path(self.folder, file_id), self._master, BlobMeta(clean_path(path), now, now), file_id)
+        blob = Blob.create(blob_path(self.folder, file_id), self._master, BlobMeta(clean_path(path), now, now), file_id,
+                           undo_path(self.folder, file_id))
         try:
             entry = self.index.put(Entry(path, "file", file_id.hex(), 0, now, now, attributes, version=blob.version))
         except BaseException:
@@ -403,8 +489,8 @@ class UnlockedVault:
         target = blob_path(self.folder, file_id)
         blob = Blob.create(target, self._master, BlobMeta(entry.path, stat.st_mtime_ns, entry.ctime_ns), file_id)
         _copy_into(source, blob, target, None, None)
-        updated = self.index.put(replace(entry, file_id=file_id.hex(), size=stat.st_size, mtime_ns=stat.st_mtime_ns,
-                                         version=blob.version))
+        updated = self._list(target, replace(entry, file_id=file_id.hex(), size=stat.st_size,
+                                             mtime_ns=stat.st_mtime_ns, version=blob.version))
         blob_path(self.folder, bytes.fromhex(entry.file_id)).unlink(missing_ok=True)
         return updated
 
@@ -427,7 +513,7 @@ class UnlockedVault:
         existing = self.index.get(path)
         if existing is not None:
             if not existing.is_dir:
-                raise VaultError(f"{existing.name} is a file, not a folder")
+                raise VaultError(f"{existing.name} is a file, not a folder", "a file is where a folder should be")
             return existing
         now = datetime.now(timezone.utc).timestamp()
         return self.index.put(Entry(path, "dir", mtime_ns=int(now * 1e9), ctime_ns=int(now * 1e9)))
@@ -437,10 +523,15 @@ class UnlockedVault:
         entry = self.index.get(path)
         if entry is None or entry.is_dir:
             raise VaultError("that file isn't in the vault any more")
-        blob = Blob.open(blob_path(self.folder, bytes.fromhex(entry.file_id)), self._master, writable)
+        file_id = bytes.fromhex(entry.file_id)
+        blob = Blob.open(blob_path(self.folder, file_id), self._master, writable, undo=undo_path(self.folder, file_id))
         if blob.version < entry.version:
             blob.close()
-            raise BlobError(f"{entry.name} was replaced by an older copy of itself outside gfgLock")
+            raise BlobError(f"{entry.name} was replaced by an older copy of itself outside gfgLock",
+                            "a file was replaced by an older copy of itself outside gfgLock")
+        if writable and (entry.size, entry.version) != (blob.size, blob.version):
+            # A crash came between the last save and its record in the index.
+            self.index.put(replace(entry, size=blob.size, version=blob.version))
         return blob
 
     def export(self, path: str, dest_folder: Path, progress: Progress | None = None, stop: Stop | None = None) -> Path:
@@ -462,6 +553,8 @@ class UnlockedVault:
                     done += len(data)
                     if progress is not None:
                         progress(done, blob.size)
+                writer.flush()
+                os.fsync(writer.fileno())  # its original may leave the vault next
             os.utime(partial, ns=(entry.mtime_ns, entry.mtime_ns))
             os.replace(partial, target)
         except BlobError as error:
@@ -502,26 +595,44 @@ class UnlockedVault:
         if not inbox.is_dir() or self._private is None:
             return []
         added = []
+        listed = {e.file_id: e for e in self.index.files()}
         for sealed in sorted(inbox.iterdir()):
             if not sealed.is_file():
                 continue
             try:
-                file_id, _kind, meta = Blob.read_meta(sealed, self._master, self._private)
+                file_id, kind = Blob.read_id(sealed)
+                entry = listed.get(file_id.hex())
+                target = blob_path(self.folder, file_id)
+                if target.exists() or (entry is not None and kind != KIND_MASTER):
+                    continue  # anyone can put a file here: it may not take the place of one in the vault
                 Blob.rewrap(sealed, self._master, self._private)
+                meta = Blob.read_meta(sealed, self._master)[2]
                 with Blob.open(sealed, self._master) as blob:
                     size, version = blob.size, blob.version
             except (BlobError, VaultKeyError, OSError):
                 continue  # one that was cut short or isn't for this vault stays for Repair to report
-            dest = self.index.unique_path(meta.path)
-            target = blob_path(self.folder, file_id)
+            # Listed first: a file that power is lost for here is still in the inbox, and moves next time.
+            if entry is None:
+                entry = self._list_received(Entry(meta.path, "file", file_id.hex(), size, meta.mtime_ns, meta.ctime_ns,
+                                                  version=version))
+            if entry is None:
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(sealed, target)
-            entry = self.index.put(Entry(dest, "file", file_id.hex(), size, meta.mtime_ns, meta.ctime_ns,
-                                         version=version))
-            if dest != meta.path:
+            if entry.path != meta.path:
                 self._store_meta(entry)
             added.append(entry)
         return added
+
+    def _list_received(self, entry: Entry) -> Entry | None:
+        """List a file from the inbox where it asks to be, or else in the top folder: whoever sent it didn't see
+        what the vault holds, and may have made its path up. None when no name is left for it."""
+        name = entry.path.replace("\\", "/").rpartition("/")[2]
+        for path in (entry.path, name, f"Received {entry.file_id[:8]}"):
+            with contextlib.suppress(VaultPathError):
+                if clean_path(path):
+                    return self.index.put(replace(entry, path=self.index.unique_path(path)))
+        return None
 
     def foreign_inbox(self) -> int:
         """How many files wait in the inbox of a sealed vault: they were put there outside gfgLock and
@@ -538,21 +649,18 @@ class UnlockedVault:
         data = self.folder / "data"
         paths: set[str] = set()
         for blob_file in sorted(data.glob("*/*")) if data.is_dir() else []:
-            try:
-                file_id, _kind, meta = Blob.read_meta(blob_file, self._master, self._private)
-                with Blob.open(blob_file, self._master) as blob:
-                    size, version = blob.size, blob.version
-            except (BlobError, VaultKeyError, OSError):
+            entry = self._entry_of(blob_file)
+            if entry is None:
                 bad += 1
                 continue
-            path = meta.path
+            path = entry.path
             number = 2
             while path.casefold() in paths:
-                stem, dot, ext = meta.path.rpartition(".")
-                path = f"{stem} ({number}).{ext}" if dot else f"{meta.path} ({number})"
+                stem, dot, ext = entry.path.rpartition(".")
+                path = f"{stem} ({number}).{ext}" if dot else f"{entry.path} ({number})"
                 number += 1
             paths.add(path.casefold())
-            entries.append(Entry(path, "file", file_id.hex(), size, meta.mtime_ns, meta.ctime_ns, version=version))
+            entries.append(replace(entry, path=path))
         folders = {e.path.rsplit("/", 1)[0] for e in entries if "/" in e.path}
         for folder in list(folders):
             while "/" in folder:
@@ -586,7 +694,8 @@ class UnlockedVault:
         self.header = header
 
     def close(self) -> None:
-        """Save the folder tree; the vault is locked once nothing holds this object."""
+        """Save the folder tree, and change nothing after that; the vault is locked once nothing holds this
+        object."""
         self.index.close()
 
 

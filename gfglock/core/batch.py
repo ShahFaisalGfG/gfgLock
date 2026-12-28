@@ -9,16 +9,13 @@
 
 from __future__ import annotations
 
-import ctypes
 import os
 import shutil
-import sys
 import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from ctypes import wintypes
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
@@ -35,6 +32,7 @@ from gfglock.core import file_ops, reasons
 from gfglock.core.file_ops import OUTCOME_DONE, OUTCOME_FAILED, OUTCOME_SKIPPED, FileResult
 from gfglock.core.format_v2 import KeyRing
 from gfglock.core.locks import claim_folders
+from gfglock.system import available_memory, drive_of
 from gfglock.utils.helpers import format_bytes
 from gfglock.utils.logging import RunLog, write_log
 
@@ -120,33 +118,6 @@ def options_from_settings(mode: str, settings: dict[str, Any], *, algorithm: str
 
 # ── Memory and disk space ─────────────────────────────────────────────────────
 
-class _MemoryStatus(ctypes.Structure):
-    """MEMORYSTATUSEX, as GlobalMemoryStatusEx fills it in."""
-
-    _fields_ = [
-        ("dwLength", wintypes.DWORD),
-        ("dwMemoryLoad", wintypes.DWORD),
-        ("ullTotalPhys", ctypes.c_ulonglong),
-        ("ullAvailPhys", ctypes.c_ulonglong),
-        ("ullTotalPageFile", ctypes.c_ulonglong),
-        ("ullAvailPageFile", ctypes.c_ulonglong),
-        ("ullTotalVirtual", ctypes.c_ulonglong),
-        ("ullAvailVirtual", ctypes.c_ulonglong),
-        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-    ]
-
-
-def available_memory() -> int | None:
-    """Free physical memory in bytes, or None when Windows can't report it."""
-    if sys.platform != "win32":
-        return None
-    status = _MemoryStatus()
-    status.dwLength = ctypes.sizeof(_MemoryStatus)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return None
-    return int(status.ullAvailPhys)
-
-
 def capped_read_size(read_size: int, threads: int, available: int | None) -> int:
     """The read size to run with: the chosen one (0 = the default), lowered when the threads'
     blocks would take more than their share of the free memory, but never below 1 MiB."""
@@ -187,10 +158,10 @@ def space_shortages(files: Iterable[tuple[str, int]], options: RunOptions) -> li
     places: dict[str, str] = {}
     for path, size in files:
         folder = file_ops.output_folder(path, options.output_dir)
-        drive = _drive(folder)
+        drive = drive_of(folder)
         places.setdefault(drive, folder)
         output = file_ops.output_size(size, encrypting)
-        if options.keep_originals or drive != _drive(path):
+        if options.keep_originals or drive != drive_of(path):
             kept[drive] += output
         else:
             passing.setdefault(drive, []).append(output)
@@ -202,11 +173,6 @@ def space_shortages(files: Iterable[tuple[str, int]], options: RunOptions) -> li
         if free is not None and free < needed:
             shortages.append(Shortage(drive, needed, free))
     return shortages
-
-
-def _drive(path: str) -> str:
-    """The drive or network share of a path: 'D:' or '\\\\server\\share'."""
-    return os.path.splitdrive(os.path.abspath(path))[0].upper() or os.path.abspath(path)
 
 
 def _free_space(folder: str) -> int | None:
@@ -400,7 +366,7 @@ class BatchRun:
                 tally.failures[result.category or reasons.UNKNOWN] += 1
             full = result.category == reasons.DISK_FULL and not tally.halt
             if full:
-                tally.halt = f"the drive {_drive(file_ops.output_folder(path, self.options.output_dir))} is full"
+                tally.halt = f"the drive {drive_of(file_ops.output_folder(path, self.options.output_dir))} is full"
         if full:
             self.cancel()  # every later file would fail the same way
 

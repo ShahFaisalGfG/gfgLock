@@ -172,16 +172,19 @@ def _check_vaults() -> None:
     """A vault is made, takes a file while locked (sealed with its public key), and gives it back once unlocked.
 
     This loads every piece vaults use (Argon2id, AES-GCM, X25519, HKDF) and checks WinFsp's
-    structures against this build, so a bundle missing one fails here instead of on a user's PC.
+    structures against this build on Windows, so a bundle missing one fails here instead of on a user's PC.
     """
     import tempfile
     from pathlib import Path
 
     from gfglock.core.format_v2 import KdfParams
     from gfglock.core.vault.vault import Vault
-    from gfglock.services import vault_drive
 
-    vault_drive._check_layout()
+    if sys.platform == "win32":
+        from gfglock.services import vault_winfsp
+        vault_winfsp._check_layout()
+    else:
+        from gfglock.services import vault_fuse  # noqa: F401 - loading it is the check
     with tempfile.TemporaryDirectory(prefix="gfglock-selftest-") as folder:
         root = Path(folder)
         source = root / "sample.bin"

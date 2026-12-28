@@ -6,17 +6,19 @@ How a gfgLock vault stores its files, how it is encrypted, what it protects agai
 
 ## What a vault is
 
-A vault is an ordinary folder of encrypted files, not a disk partition or a virtual disk file. While it is unlocked, gfgLock serves its contents as a drive (V:, or the next free letter) through WinFsp, a user-mode file system driver. A program reading from the drive asks WinFsp, WinFsp asks gfgLock, and gfgLock decrypts that part of the file in memory and hands it back, so nothing decrypted is written to the disk. Locking takes the drive away and drops the keys. Without WinFsp, a vault opens with temporary copies instead: a file you open is decrypted into `%LOCALAPPDATA%\gfgLock\Open`, saved changes go back into the vault, and the copies are overwritten and deleted when the vault locks.
+A vault is an ordinary folder of encrypted files, not a disk partition or a virtual disk file. While it is unlocked, gfgLock serves its contents through WinFsp, a user-mode file system driver: in a private folder that looks empty to other programs (`%LOCALAPPDATA%\gfgLock\Mounts\<vault id>`), or as a drive (V:, or the next free letter) when the vault's **Show as a drive** is on. A program reading a file there asks WinFsp, WinFsp asks gfgLock, and gfgLock decrypts that part of the file in memory and hands it back, so nothing decrypted is written to the disk. Locking takes the folder or drive away and drops the keys. Without WinFsp, a vault opens with temporary copies instead: a file you open is decrypted into `%LOCALAPPDATA%\gfgLock\Open`, saved changes go back into the vault, and the copies are overwritten and deleted when the vault locks.
 
 ## The folder
 
 ```
 %USERPROFILE%\.gfglock\Vaults\Vault 1\
   vault.gfgv                the header (JSON)
+  vault.gfgv.copy           the same again, used when the header is lost or damaged
   index.gfgvi               the encrypted folder tree
   index.gfgvi.bak           the previous index
   index.gfgvi.journal       encrypted change records since the index was last saved
   data\3f\3f9a0c...e1       one encrypted blob per file, named by a random 128-bit id
+  undo\<id>                 a file's old parts, only while a program saves into it
   inbox\<id>                files added while the vault was locked (vaults that take them)
 ```
 
@@ -63,9 +65,22 @@ Each blob counts its versions: the count rises once each time the file is opened
 
 The index has a generation number that rises each time it is saved, and gfgLock's list of vaults keeps the highest generation it has seen for each vault. A vault whose index is older than that, which is an earlier copy of the whole vault put back, gets a warning when it is unlocked. Restoring a vault from your own backup gives the same warning.
 
+## Crashes, power cuts, and full disks
+
+A vault is changed so that stopping at any moment leaves each file as it was before its last save, or as it is after it. Windows and Android do this the same way, and each puts back what the other left unfinished.
+
+- **Saving into a file.** A blob is changed in place. Before a chunk of the last finished save is overwritten, its stored, encrypted bytes go into `undo\<id>` and onto the disk. A finished save writes the chunks to the disk, then the size, and then empties the undo file. An undo file that isn't empty at the next unlock is put back.
+- **A full disk** keeps the file as it was saved last, and the program that was saving is told the disk is full.
+- **The header** is written to a new file that replaces the old one, and then to `vault.gfgv.copy`. The copy is brought up to date at every unlock, so an old password doesn't live on in it. A header from another version of gfgLock is refused, not replaced by the copy.
+- **Files from the inbox.** The new key section is written whole at the end of the blob before it replaces the one at the start, and the file is listed before it moves into `data\`.
+- **The index.** When `index.gfgvi` is damaged, `.bak` takes its place: files added since are listed again from their blobs, and files deleted since are dropped.
+- **Temporary copies** left by a crash are overwritten and deleted at the next start. A changed copy that can't go back into the vault is kept, and gfgLock says so.
+
+An undo file has the magic `GFGVUNDO`, the 128-bit file id, and the state record to go back to (44 bytes), then for each chunk its position (64 bits), its length (32 bits), and its stored bytes. Integers are big-endian. A chunk that doesn't decrypt ends it: it was cut short, so the chunk in the blob was still untouched.
+
 ## The index and journal
 
-`index.gfgvi` maps every path to a folder, or to a file's blob id, size, times, attributes, and version. It is decrypted once at unlock and kept in memory, so browsing the drive never reads the disk. Each change appends one encrypted record to the journal; saving folds the journal into a new index and keeps the old one as `.bak`. The generation number is part of each record's authenticated data, so records from before the last save are skipped, and a crash can't apply a change twice. A record cut short by a crash ends the journal.
+`index.gfgvi` maps every path to a folder, or to a file's blob id, size, times, attributes, and version. It is decrypted once at unlock and kept in memory, so browsing the vault never reads the disk. Each change appends one encrypted record to the journal; saving folds the journal into a new index and keeps the old one as `.bak`. The generation number is part of each record's authenticated data, so records from before the last save are skipped, and a crash can't apply a change twice. A record cut short by a crash ends the journal.
 
 ## The two kinds of vault
 
@@ -78,7 +93,9 @@ The index has a generation number that rises each time it is saved, and gfgLock'
 
 Adding to a locked vault makes a one-time X25519 key, combines it with the vault's public key, and turns the shared secret into the key that wraps the file key (HKDF-SHA256). Only the vault's private key, wrapped by the master key, opens it. At the next unlock gfgLock wraps each inbox file's key with the master key and moves it into `data\`. Media Downloader checks the vault's password once when you choose the vault and pins its public key's fingerprint, so a swapped key is refused.
 
-A sealed vault has no public key, so nothing can be sealed to it, and the header check refuses a public key added later. An open vault's **More actions** switches its kind: allowing files while locked makes a new key pair; sealing it adds what waits in the inbox first, then drops the key pair.
+Anyone who can read the vault's folder can seal a file to its public key, so what waits in the inbox isn't trusted. A file whose key, details, or content can't be opened stays where it is and never keeps the vault from unlocking. One that carries the id of a file already in the vault is left out, even when that file's blob is missing. A path the vault can't use becomes the file's name in the top folder, or `Received <first 8 digits of its id>`, and times are held within 64 bits.
+
+A sealed vault has no public key, so nothing can be sealed to it, and the header check refuses a public key added later. **Accept files while locked** in an open vault's settings switches its kind: turning it on makes a new key pair; sealing it adds what waits in the inbox first, then drops the key pair.
 
 ## How strong it is
 
@@ -94,10 +111,12 @@ Rough figures for an attacker with about 100 high-end graphics cards (estimates,
 
 ## What it doesn't protect against
 
-- **While a vault is unlocked**, its drive is a normal drive for your Windows account: any program running as you, malware included, can read it. Its permissions allow only you, Administrators, and SYSTEM.
-- **Temporary copies** are decrypted to the disk while open. They are overwritten when the vault locks, but on an SSD overwriting doesn't promise the old data is gone. As a drive, nothing decrypted is written.
+- **While a vault shows as a drive**, the drive is open to your Windows account: any program running as you, malware included, can read it. Its permissions allow only you, Administrators, and SYSTEM.
+- **While a vault is unlocked without a drive**, its folder shows its files only to a program that gave the vault's password (such as Media Downloader), and to the FFmpeg it starts. Other programs, a player that it opens a video in included, see an empty folder, except for a file you open in another app from gfgLock or Media Downloader, which every program can read by its path until the vault locks. Those programs can't change it unless the vault's **Let other apps change files** is on (off by default), and even then they can save it but not delete it from the vault. Only gfgLock and the program that gave the password can change anything else. This keeps other programs out, but not malware that takes over gfgLock or an app that was let in, or that runs as an administrator.
+- **Temporary copies** are decrypted to the disk while open. They are overwritten when the vault locks, but on an SSD overwriting doesn't promise the old data is gone. Through WinFsp, nothing decrypted is written.
 - **Keys in memory.** While a vault is unlocked its keys are in gfgLock's memory, which Windows can write to the page file. Vaults lock before the PC sleeps or hibernates, unless **Lock with Windows** is turned off in Preferences.
 - **What a locked vault still shows:** how many files it holds (one blob each), each file's size rounded as above, and when blobs last changed.
-- **Older copies of parts of a file.** A file put back whole from an older copy is refused, but single 64 KiB chunks from an older copy of the same file still decrypt.
+- **Older copies of parts of a file.** A file put back whole from an older copy is refused, but someone who can write to the vault's folder and kept an older copy of it can put single 64 KiB chunks of the same file back, and they still decrypt. They can't read them, change what they say, or move them. Keep a vault where only people you trust can write.
+- **The recovery key** is readable text wherever you save or print it. Copied, it is kept out of Windows' clipboard history and leaves the clipboard after 2 minutes, or when gfgLock closes.
 - **Deleting.** Encryption doesn't stop someone deleting the vault's folder. Keep a backup.
 - **Both secrets lost.** Without the password and the recovery key, nobody can open the vault, gfgLock included.

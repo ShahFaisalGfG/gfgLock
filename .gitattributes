@@ -1,0 +1,2 @@
+# Linux reads these, and a CRLF line ending breaks them, whatever system they were checked out on.
+scripts/linux/** text eol=lf

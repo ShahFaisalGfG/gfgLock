@@ -47,6 +47,14 @@ class VaultFoldersTest {
     }
 
     @Test
+    fun `a vault's own files are told from the files around it`() {
+        vault(File(root, "Vault 1"))
+        val blob = File(root, "Vault 1/data").walkTopDown().first { it.isFile }
+        assertTrue(VaultFolders.holds(blob) && VaultFolders.holds(File(root, "Vault 1/vault.gfgv")))
+        assertFalse(VaultFolders.holds(File(root, "song.mp3")))
+    }
+
+    @Test
     fun `a moved vault is the same vault and still opens`() {
         val from = File(root, "app/Vault 1")
         val id = vault(from)

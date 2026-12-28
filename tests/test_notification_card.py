@@ -90,7 +90,7 @@ def settle() -> None:
 def show(card, message: str = "It hasn't been used for a while. Keep it open, or lock it now.") -> QRect:
     """Show the card with two buttons, as the vault warning does, and return where it went."""
     QMetaObject.invokeMethod(card, "show", Q_ARG("QVariant", "Personal (V:) locks in a minute"),
-                             Q_ARG("QVariant", message), Q_ARG("QVariant", "Keep open 60 more minutes"),
+                             Q_ARG("QVariant", message), Q_ARG("QVariant", "Extend by 1 hour"),
                              Q_ARG("QVariant", "Lock now"))
     settle()
     card.grabWindow()  # draws a frame, which lays out the wrapped text; the card then places itself again

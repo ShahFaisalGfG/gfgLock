@@ -45,8 +45,11 @@ RowLayout {
 
     RowLayout {
         id: slot
-        Layout.fillWidth: false
-        Layout.preferredWidth: root.fillControl ? Math.min(280, root.width * 0.55) : -1
+        // Shares the row 45 to 55 with the label, up to 280. Not from the row's width: a size that
+        // follows the layout's own makes it arrange itself again.
+        Layout.fillWidth: root.fillControl
+        Layout.preferredWidth: root.fillControl ? 1.22 : -1
+        Layout.maximumWidth: root.fillControl ? 280 : implicitWidth
         Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
         spacing: Theme.spaceSm
     }

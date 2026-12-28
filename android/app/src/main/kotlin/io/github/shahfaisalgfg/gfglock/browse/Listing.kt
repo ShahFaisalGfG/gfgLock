@@ -8,7 +8,9 @@
 package io.github.shahfaisalgfg.gfglock.browse
 
 import io.github.shahfaisalgfg.gfglock.format.FileNames
+import io.github.shahfaisalgfg.gfglock.format.vault.Entry
 import io.github.shahfaisalgfg.gfglock.format.vault.Vault
+import io.github.shahfaisalgfg.gfglock.format.vault.VaultPaths
 import java.io.File
 import java.nio.file.Files
 import java.util.Locale
@@ -23,7 +25,8 @@ enum class Show { ALL, ENCRYPTED, NOT_ENCRYPTED }
  * One entry of a folder. [id] is a file:// URI for a path, or a document URI inside a granted tree;
  * [folder] is its folder's address for tree documents (results placed next to it go there),
  * [childCount] how many entries a folder shows (-1 when that isn't known), and [covers] the files whose
- * picture stands for a folder in Pictures, Movies, and Music.
+ * picture stands for a folder in Pictures, Movies, and Music. [markedHidden] is Windows' hidden attribute,
+ * which a vault keeps.
  */
 data class Item(
     val id: String,
@@ -35,16 +38,20 @@ data class Item(
     val folder: String? = null,
     val childCount: Int = -1,
     val covers: List<Item> = emptyList(),
+    val markedHidden: Boolean = false,
 ) {
     val encrypted: Boolean get() = !isDir && FileNames.isEncryptedName(name)
 
-    /** Hidden the way Android's file managers treat it: a name starting with a dot. */
-    val hidden: Boolean get() = name.startsWith(".")
+    /** Hidden the way Android's file managers treat it (a name starting with a dot), or marked so by Windows. */
+    val hidden: Boolean get() = markedHidden || name.startsWith(".")
 }
 
 object Listing {
     /** At most this many search results, so a search of the whole storage stays quick. */
     const val SEARCH_LIMIT = 500
+
+    /** FILE_ATTRIBUTE_HIDDEN. */
+    private const val WINDOWS_HIDDEN = 2L
 
     /** The entries of [dir] (links included, as entries), or null when it can't be read. */
     fun list(dir: File): List<Item>? = dir.listFiles()?.map { file ->
@@ -139,6 +146,35 @@ object Listing {
 
     /** The files of [kind] in [dir] itself, encrypted ones included: what an album shows. */
     fun ofKind(dir: File, kind: FileKind): List<Item>? = dir.listFiles()?.filter { it.isFile && FileKind.of(it.name) == kind }?.map(::item)
+
+    /**
+     * What a vault shows of [entries], everything in it: the folder [path]'s own, or with [deep] all that is
+     * under it, and only the files of [kind] when there is one. The ids are what [idOf] says. What is in a
+     * hidden folder under [path] is as hidden as the folder.
+     */
+    fun ofVault(entries: List<Entry>, path: String, deep: Boolean, kind: FileKind?, idOf: (Entry) -> String): List<Item> {
+        val top = VaultPaths.key(path)
+        val counts = entries.filterNot(::isHidden).groupingBy { VaultPaths.key(it.parent) }.eachCount()
+        val under = if (top.isEmpty()) "" else "$top/"
+        val hidden = if (!deep) emptyList() else entries.filter { it.isDir && isHidden(it) }.map { VaultPaths.key(it.path) + "/" }
+            .filter { it.startsWith(under) && it != under }
+        return entries.filter { entry ->
+            val parent = VaultPaths.key(entry.parent)
+            (parent == top || (deep && (top.isEmpty() || parent.startsWith("$top/")))) && (kind == null || (!entry.isDir && FileKind.of(entry.name) == kind))
+        }.map { entry ->
+            Item(idOf(entry), entry.name, entry.isDir, if (entry.isDir) -1 else entry.size, entry.mtimeNs / 1_000_000,
+                childCount = if (entry.isDir) counts[VaultPaths.key(entry.path)] ?: 0 else -1, markedHidden = entry.attributes and WINDOWS_HIDDEN != 0L ||
+                    (hidden.isNotEmpty() && VaultPaths.key(entry.path).let { key -> hidden.any(key::startsWith) }))
+        }
+    }
+
+    private fun isHidden(entry: Entry): Boolean = entry.attributes and WINDOWS_HIDDEN != 0L || entry.name.startsWith(".")
+
+    /** The files in [chosen], entries of a vault that has [entries]: a folder gives everything under it, and none comes twice. */
+    fun filesOf(entries: List<Entry>, chosen: List<Entry>): List<Entry> {
+        val paths = chosen.map { VaultPaths.key(it.path) }
+        return entries.filter { entry -> !entry.isDir && VaultPaths.key(entry.path).let { key -> paths.any { key == it || key.startsWith("$it/") } } }
+    }
 
     /** Delete [file], and a folder with everything in it, without following links; false if anything stayed. */
     fun deleteTree(file: File, deleted: (File) -> Unit = {}): Boolean {

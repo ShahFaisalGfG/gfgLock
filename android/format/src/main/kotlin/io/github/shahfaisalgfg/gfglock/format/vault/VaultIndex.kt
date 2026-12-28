@@ -114,6 +114,7 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
     private var entries = LinkedHashMap<String, Entry>()
     private var journal: FileOutputStream? = null
     private var sequence = 0L
+    private var closed = false
 
     /** How many times the index was saved; it only rises, so a lower one means an older copy. */
     public var generation: Long = 0
@@ -123,17 +124,24 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
     public var changedSinceSave: Boolean = false
         private set
 
+    /** True when the index was damaged, so what changed since the one before it is missing. */
+    internal var fromBackup: Boolean = false
+        private set
+
     // ── Loading and saving ────────────────────────────────────────────
 
     /** Read the index (or its backup when the index is missing or damaged) and replay the journal. */
     @Synchronized
     public fun load() {
+        closeJournal()
+        closed = false
         var loaded = false
         for (name in listOf(INDEX_FILE, BACKUP_FILE)) {
             val file = File(folder, name)
             if (!file.isFile) continue
             try {
                 readIndex(file.readBytes())
+                fromBackup = name == BACKUP_FILE && File(folder, INDEX_FILE).exists()
                 loaded = true
                 break
             } catch (error: Exception) {
@@ -198,6 +206,7 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
     /** Write the whole index and start an empty journal. */
     @Synchronized
     public fun save() {
+        checkOpen()
         val next = generation + 1
         val head = ByteBuffer.allocate(8).putLong(next).array()
         val body = PyJson.dumps(mapOf("entries" to entries.values.map { it.toJson() }), PyJson.Style.COMPACT)
@@ -214,20 +223,29 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
             Files.move(current.toPath(), File(folder, BACKUP_FILE).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }
         Files.move(temp.toPath(), current.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        closeJournal()
-        // A journal left behind would hide every record written after this save, so failing to
-        // delete it fails the save, as on the desktop.
-        Files.deleteIfExists(File(folder, JOURNAL_FILE).toPath())
         generation = next
         sequence = 0
         changedSinceSave = false
+        closeJournal()
+        File(folder, JOURNAL_FILE).delete() // one that stays is started over by the next record
     }
 
-    /** Save when anything changed, and close the journal. */
+    /**
+     * Save when anything changed, and close the journal. Nothing can change after this until [load]: the
+     * next unlock has the files to itself.
+     */
     @Synchronized
     public fun close() {
-        if (changedSinceSave) save()
-        closeJournal()
+        try {
+            if (changedSinceSave && !closed) save()
+        } finally {
+            closed = true
+            closeJournal()
+        }
+    }
+
+    private fun checkOpen() {
+        if (closed) throw VaultPathException("the vault is locked")
     }
 
     private fun closeJournal() {
@@ -236,7 +254,9 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
     }
 
     private fun record(op: Map<String, Any?>) {
-        val out = journal ?: FileOutputStream(File(folder, JOURNAL_FILE), true).also { journal = it }
+        checkOpen()
+        // The first record since a save starts the journal over: older ones before it would end the replay.
+        val out = journal ?: FileOutputStream(File(folder, JOURNAL_FILE), sequence > 0).also { journal = it }
         val body = VaultKeys.seal(key, PyJson.dumps(op).toByteArray(Charsets.UTF_8), recordAad(sequence))
         out.write(ByteBuffer.allocate(4).putInt(body.size).array() + body)
         out.flush()
@@ -347,6 +367,7 @@ public class VaultIndex(private val folder: File, private val key: ByteArray, pr
     /** Start over with these entries (Repair), then save. */
     @Synchronized
     public fun replaceAll(newEntries: List<Entry>) {
+        checkOpen()
         entries = LinkedHashMap<String, Entry>().also { map -> newEntries.forEach { map[VaultPaths.key(it.path)] = it } }
         save()
     }

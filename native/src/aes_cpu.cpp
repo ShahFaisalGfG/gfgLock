@@ -21,9 +21,16 @@
 #include "aes_cpu.hpp"
 #include "kdf.hpp"
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <openssl/evp.h>
 
@@ -71,7 +78,7 @@ constexpr size_t   MIN_BLOCK_SIZE     = 64 * 1024;
 constexpr size_t   MAX_BLOCK_SIZE     = 64 * 1024 * 1024;
 constexpr uint64_t PIPELINE_DEPTH     = 4;
 constexpr uint64_t PROGRESS_INTERVAL  = 100 * 1024 * 1024;
-constexpr DWORD    MAX_SYSCALL_BYTES  = 1u << 30;
+constexpr size_t   MAX_SYSCALL_BYTES  = size_t{1} << 30;
 constexpr int      KDF_ITERATIONS     = 200000;
 static_assert(NONCE_PREFIX_SIZE + 4 + 1 == NONCE_SIZE, "a v2 nonce is prefix | u32 counter | u8 last flag");
 
@@ -82,7 +89,7 @@ constexpr const char* CORRUPTED    = "the file is corrupted";
 constexpr const char* AUTH_FAILED  = "wrong password, or the file is damaged";
 constexpr const char* SIZE_CHANGED = "the source file changed size while it was being read";
 constexpr const char* V1_BAD_NAME  = "wrong password or the file is corrupted";
-// Inputs are opened read-share only, so a file another program holds open for writing fails.
+// On Windows inputs are opened read-share only, so a file another program holds open for writing fails.
 constexpr const char* IN_USE       = "the file is open in another program";
 
 struct CipherSpec {
@@ -224,37 +231,116 @@ private:
     std::array<uint8_t, NONCE_SIZE> nonce_{};
 };
 
-// A Win32 file opened for sequential access, which lets Windows read ahead aggressively. Other
-// programs may only read it while it is open, so no one can change a file being read.
+// The system's side of a file: opened for sequential access, which lets the system read ahead
+// aggressively. readSome and writeSome return how much they did, and throw nothing.
+#ifdef _WIN32
+
+// Other programs may only read a file while it is open here, so no one can change one being read.
+class SystemFile {
+public:
+    bool open(const fs::path& path, bool read) {
+        handle_ = CreateFileW(path.c_str(), read ? GENERIC_READ : GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                              read ? OPEN_EXISTING : CREATE_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        return handle_ != INVALID_HANDLE_VALUE;
+    }
+    static bool inUse() { return GetLastError() == ERROR_SHARING_VIOLATION; }
+
+    bool size(uint64_t& bytes) const {
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(handle_, &size)) return false;
+        bytes = static_cast<uint64_t>(size.QuadPart);
+        return true;
+    }
+    bool readSome(uint8_t* dst, size_t n, size_t& got) {
+        DWORD count = 0;
+        const bool ok = ReadFile(handle_, dst, static_cast<DWORD>(std::min(n, MAX_SYSCALL_BYTES)), &count, nullptr);
+        got = count;
+        return ok;
+    }
+    bool writeSome(const uint8_t* src, size_t n, size_t& put) {
+        DWORD count = 0;
+        const bool ok = WriteFile(handle_, src, static_cast<DWORD>(std::min(n, MAX_SYSCALL_BYTES)), &count, nullptr);
+        put = count;
+        return ok;
+    }
+    bool close() {
+        const HANDLE handle = std::exchange(handle_, INVALID_HANDLE_VALUE);
+        return handle == INVALID_HANDLE_VALUE || CloseHandle(handle);
+    }
+
+private:
+    HANDLE handle_ = INVALID_HANDLE_VALUE;
+};
+
+#else
+
+// Linux lets other programs write to a file that is read here; gfglock/core/file_ops.py looks
+// whether one did before it deletes anything.
+class SystemFile {
+public:
+    bool open(const fs::path& path, bool read) {
+        file_ = ::open(path.c_str(), (read ? O_RDONLY : O_WRONLY | O_CREAT | O_TRUNC) | O_CLOEXEC, 0600);
+        if (file_ >= 0 && read) ::posix_fadvise(file_, 0, 0, POSIX_FADV_SEQUENTIAL);
+        return file_ >= 0;
+    }
+    static bool inUse() { return errno == ETXTBSY; }
+
+    bool size(uint64_t& bytes) const {
+        struct stat info{};
+        if (::fstat(file_, &info) != 0 || !S_ISREG(info.st_mode)) return false;
+        bytes = static_cast<uint64_t>(info.st_size);
+        return true;
+    }
+    bool readSome(uint8_t* dst, size_t n, size_t& got) {
+        return finished([&] { return ::read(file_, dst, std::min(n, MAX_SYSCALL_BYTES)); }, got);
+    }
+    bool writeSome(const uint8_t* src, size_t n, size_t& put) {
+        return finished([&] { return ::write(file_, src, std::min(n, MAX_SYSCALL_BYTES)); }, put);
+    }
+    bool close() {
+        const int file = std::exchange(file_, -1);
+        return file < 0 || ::close(file) == 0;
+    }
+
+private:
+    template <typename Call>
+    static bool finished(Call call, size_t& count) {
+        ssize_t done;
+        do done = call(); while (done < 0 && errno == EINTR);
+        count = done > 0 ? static_cast<size_t>(done) : 0;
+        return done >= 0;
+    }
+
+    int file_ = -1;
+};
+
+#endif
+
 class File {
 public:
     enum class Mode { Read, Create };
 
     File(const fs::path& path, Mode mode, const char* open_error) {
-        const bool read = mode == Mode::Read;
-        handle_ = CreateFileW(path.c_str(), read ? GENERIC_READ : GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                              read ? OPEN_EXISTING : CREATE_ALWAYS,
-                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-        if (handle_ == INVALID_HANDLE_VALUE)
-            throw std::runtime_error(GetLastError() == ERROR_SHARING_VIOLATION ? IN_USE : open_error);
+        if (!file_.open(path, mode == Mode::Read))
+            throw std::runtime_error(SystemFile::inUse() ? IN_USE : open_error);
     }
     File(const File&) = delete;
     File& operator=(const File&) = delete;
-    ~File() { if (handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_); }
+    ~File() { file_.close(); }
 
     uint64_t size() const {
-        LARGE_INTEGER size{};
-        if (!GetFileSizeEx(handle_, &size)) throw std::runtime_error("could not read the file size");
-        return static_cast<uint64_t>(size.QuadPart);
+        uint64_t bytes = 0;
+        if (!file_.size(bytes)) throw std::runtime_error("could not read the file size");
+        return bytes;
     }
 
     // Read up to n bytes; returns fewer only at the end of the file.
     size_t read(uint8_t* dst, size_t n) {
         size_t total = 0;
         while (total < n) {
-            DWORD got = 0;
-            const DWORD want = static_cast<DWORD>(std::min<size_t>(n - total, MAX_SYSCALL_BYTES));
-            if (!ReadFile(handle_, dst + total, want, &got, nullptr))
+            size_t got = 0;
+            if (!file_.readSome(dst + total, n - total, got))
                 throw std::runtime_error("could not read the source file");
             if (got == 0) break;
             total += got;
@@ -268,9 +354,8 @@ public:
 
     void write(const uint8_t* src, size_t n) {
         while (n > 0) {
-            DWORD put = 0;
-            const DWORD want = static_cast<DWORD>(std::min<size_t>(n, MAX_SYSCALL_BYTES));
-            if (!WriteFile(handle_, src, want, &put, nullptr) || put == 0)
+            size_t put = 0;
+            if (!file_.writeSome(src, n, put) || put == 0)
                 throw std::runtime_error("could not write the output file (disk full or no access?)");
             src += put;
             n -= put;
@@ -278,12 +363,11 @@ public:
     }
 
     void close() {
-        const HANDLE handle = std::exchange(handle_, INVALID_HANDLE_VALUE);
-        if (!CloseHandle(handle)) throw std::runtime_error("could not finish writing the output file");
+        if (!file_.close()) throw std::runtime_error("could not finish writing the output file");
     }
 
 private:
-    HANDLE handle_ = INVALID_HANDLE_VALUE;
+    SystemFile file_;
 };
 
 // One block in flight. The reader fills `in`; the transform leaves the bytes to write in

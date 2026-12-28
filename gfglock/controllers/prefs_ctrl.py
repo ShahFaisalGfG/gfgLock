@@ -24,6 +24,7 @@ from gfglock.config.defaults import (
 )
 from gfglock.core.file_ops import EXTENSIONS
 from gfglock.services.read_size_test import MARGIN, Choice, ReadSizeTestWorker, SpeedResult
+from gfglock.system.desktop import open_path
 from gfglock.utils.logging import clear_logs, get_logs_dir, write_log
 from gfglock.utils.settings import get_default_settings, load_settings, save_settings
 
@@ -168,11 +169,6 @@ class PrefsController(QObject):
         """True when automatic updates may download over a metered connection (default off)."""
         return self._get("advanced", "allow_metered_updates", default=UpdateDefaults.ALLOW_METERED)
 
-    @Property(str, notify=settingsChanged)
-    def vaultOpenMode(self) -> str:
-        """How vaults open unless a vault chooses for itself: "drive" or "copies"."""
-        return self._get("vaults", "open_mode", default=VaultDefaults.OPEN_MODE)
-
     @Property(int, notify=settingsChanged)
     def vaultAutoLock(self) -> int:
         """Minutes without use before an open vault locks (0 never)."""
@@ -187,6 +183,43 @@ class PrefsController(QObject):
     def vaultDriveLetter(self) -> str:
         """The drive letter a vault tries first."""
         return self._get("vaults", "drive_letter", default=VaultDefaults.DRIVE_LETTER)
+
+    @Property(bool, notify=settingsChanged)
+    def vaultRemoveOriginals(self) -> bool:
+        """True when files added to a vault go to the Recycle Bin once they are in it."""
+        return self._get("vaults", "remove_originals", default=VaultDefaults.REMOVE_ORIGINALS)
+
+    @Property(bool, notify=settingsChanged)
+    def vaultListGrid(self) -> bool:
+        """True when the vaults show as a grid of cards."""
+        return self._get("vaults", "list_grid", default=VaultDefaults.LIST_GRID)
+
+    @Slot(bool)
+    def rememberVaultListView(self, grid: bool) -> None:
+        """Save how the vaults are listed quietly (no saveFinished on success)."""
+        if grid != self.vaultListGrid:
+            self._save({"vaults.list_grid": grid}, quiet=True)
+
+    @Property(str, notify=settingsChanged)
+    def vaultSort(self) -> str:
+        """The order of an open vault's files: "name", "date", or "size"."""
+        return self._get("vaults", "sort", default=VaultDefaults.SORT)
+
+    @Property(bool, notify=settingsChanged)
+    def vaultGrid(self) -> bool:
+        """True when an open vault's files show as a grid."""
+        return self._get("vaults", "grid", default=VaultDefaults.GRID)
+
+    @Property(bool, notify=settingsChanged)
+    def vaultShowHidden(self) -> bool:
+        """True when an open vault's hidden files show too."""
+        return self._get("vaults", "show_hidden", default=VaultDefaults.SHOW_HIDDEN)
+
+    @Slot(str, bool, bool)
+    def rememberVaultView(self, sort: str, grid: bool, show_hidden: bool) -> None:
+        """Save how an open vault's files are listed quietly (no saveFinished on success)."""
+        if sort in VaultDefaults.SORTS and (self.vaultSort, self.vaultGrid, self.vaultShowHidden) != (sort, grid, show_hidden):
+            self._save({"vaults.sort": sort, "vaults.grid": grid, "vaults.show_hidden": show_hidden}, quiet=True)
 
     @Property(list, constant=True)
     def driveLetterOptions(self) -> list:
@@ -286,7 +319,7 @@ class PrefsController(QObject):
     def openLogsFolder(self) -> None:
         """Open the logs folder in File Explorer."""
         try:
-            os.startfile(get_logs_dir())  # type: ignore[attr-defined]
+            open_path(get_logs_dir())
         except OSError as error:
             write_log(f"Could not open the logs folder: {error}", "critical")
             self.saveFinished.emit(False, "Couldn't open the logs folder.")

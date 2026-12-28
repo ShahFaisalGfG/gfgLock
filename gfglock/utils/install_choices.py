@@ -39,6 +39,8 @@ def read_choices(key: str = CHOICES_KEY) -> dict[str, int]:
 
 
 def _value(handle: Any, name: str) -> int | None:
+    if sys.platform != "win32":
+        return None
     try:
         value, kind = winreg.QueryValueEx(handle, name)
     except OSError:

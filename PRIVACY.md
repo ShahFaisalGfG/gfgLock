@@ -1,6 +1,6 @@
 # Privacy Policy
 
-gfgLock has no accounts, no cloud, no telemetry, and no ads. Your files, passwords, keys, and settings never leave your PC or phone. This page lists the one connection the app makes, on Windows and on [Android](#the-android-app).
+gfgLock has no accounts, no cloud, no telemetry, and no ads. Your files, passwords, keys, and settings never leave your PC or phone. This page lists the one connection the app makes, on Windows and Linux, and on [Android](#the-android-app).
 
 ## The connection the app makes on its own
 
@@ -16,7 +16,7 @@ gfgLock has no accounts, no cloud, no telemetry, and no ads. Your files, passwor
 
 ## The Android app
 
-gfgLock for Android connects only when you tap **Check for updates** in **Settings > About**. It asks GitHub which versions are out; the request carries only gfgLock's name and version. Nothing is downloaded: a new version, like the other links there, opens in your browser. Media Downloader can add files to a vault only after you allow it, and can't open the vault.
+gfgLock for Android connects only when you tap **Check for updates** in **Settings > About**. It asks GitHub which versions are out; the request carries only gfgLock's name and version. Nothing is downloaded: a new version, like the other links there, opens in your browser. A copy from Google Play makes no connection at all: the button opens its page in Google Play, which updates it. Media Downloader can add files to a vault only after you allow it, and can't open the vault.
 
 ## Contact
 

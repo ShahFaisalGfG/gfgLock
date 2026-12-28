@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -20,8 +21,9 @@ from urllib.parse import urlsplit
 from gfglock.utils import signature
 
 SCHEMA = 1
-MANIFEST_NAME = "update.json"
-SIGNATURE_NAME = "update.json.sig"
+# Linux has a list of its own: released Windows versions refuse one that names packages they don't know.
+MANIFEST_NAME = "update.json" if sys.platform == "win32" else "update-linux.json"
+SIGNATURE_NAME = f"{MANIFEST_NAME}.sig"
 CHECK_TIMEOUT_S = 10
 _MAX_MANIFEST_BYTES = 64 * 1024
 _MAX_SIGNATURE_BYTES = 1024

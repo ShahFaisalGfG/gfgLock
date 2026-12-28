@@ -96,7 +96,7 @@
      {
       "attributes": 0,
       "ctime_ns": 1600000000987654321,
-      "file_id": "052cc0a48bdef1de1901634536189d64",
+      "file_id": "7784fd9de691a91ae747ddfd052cc0a4",
       "kind": "file",
       "mtime_ns": 1700000000123456789,
       "path": "NOTES (2).txt",
@@ -149,7 +149,7 @@
      {
       "attributes": 0,
       "ctime_ns": 1796812200000000000,
-      "file_id": "26932fd80190c77a2a031cfac59b2e1c",
+      "file_id": "0fe45d7f78b2f7d24075f9e526932fd8",
       "kind": "file",
       "mtime_ns": 1796812200000000000,
       "path": "Summer 2026/new.bin",
@@ -286,6 +286,186 @@
    "folder": "vault/vaults/rekeyed",
    "password": "new password",
    "recovery_key": "VRR7-4ES6-60AD-0G06-BFF8-10EZ-NQKR-JDMH-V87X-33TG-0BM5-Y1BQ-SPJ0-GD9V"
+  },
+  {
+   "expected": {
+    "absorbed": [],
+    "entries": [
+     {
+      "attributes": 0,
+      "ctime_ns": 1600000000987654321,
+      "file_id": "fbedded664de431ec5c1fa88d9919577",
+      "kind": "file",
+      "mtime_ns": 1700000000123456789,
+      "path": "report.bin",
+      "sha256": "dbcca761764e87d4a49f88c79d4df6361f8a2a3ee16d052bb37e22dedf057af0",
+      "size": 150000,
+      "version": 2
+     }
+    ],
+    "fingerprint": "",
+    "generation": 2,
+    "header_text": "{\n  \"format\": \"gfgLock vault\",\n  \"version\": 2,\n  \"id\": \"c04add9183ea63424770e71d302eb322\",\n  \"name_slot\": \"aG2II3//zP2G7lwpxDKxeSR2t6/j4WH35xe+BlYcIUFhoXY=\",\n  \"created\": \"2026-12-09T10:30:00+00:00\",\n  \"kdf\": {\n    \"memory_kib\": 64,\n    \"iterations\": 1,\n    \"lanes\": 1\n  },\n  \"salt\": \"jSbmiT41xshf9319iVRm9w==\",\n  \"password_slot\": \"Lb4jRPqg6xHaCuKktiKm45ZDn6pCl69TNj2BwFXE07fq7jTf6AZ5BTNH5gwGmxUo/07fj6Ev9n4mlpzq\",\n  \"recovery_slot\": \"P+E8wgzgxOjI/fPtHBniRBF22bi2bm2jV/qdTDKtHKbYKzlPGooGMQ4qrBOs2AX+Tc6v/FUU2/UzQXbI\",\n  \"public_key\": \"\",\n  \"private_slot\": \"\",\n  \"mac\": \"UMyc4nIoe3Xn8OyDCwz8bYauojhRYxmyg6kwG+vIcVE=\"\n}",
+    "mac_body": "{\"created\":\"2026-12-09T10:30:00+00:00\",\"format\":\"gfgLock vault\",\"id\":\"c04add9183ea63424770e71d302eb322\",\"kdf\":{\"iterations\":1,\"lanes\":1,\"memory_kib\":64},\"name_slot\":\"aG2II3//zP2G7lwpxDKxeSR2t6/j4WH35xe+BlYcIUFhoXY=\",\"password_slot\":\"Lb4jRPqg6xHaCuKktiKm45ZDn6pCl69TNj2BwFXE07fq7jTf6AZ5BTNH5gwGmxUo/07fj6Ev9n4mlpzq\",\"private_slot\":\"\",\"public_key\":\"\",\"recovery_slot\":\"P+E8wgzgxOjI/fPtHBniRBF22bi2bm2jV/qdTDKtHKbYKzlPGooGMQ4qrBOs2AX+Tc6v/FUU2/UzQXbI\",\"salt\":\"jSbmiT41xshf9319iVRm9w==\",\"version\":2}",
+    "name": "Cut off",
+    "pending_inbox": 0,
+    "recovered_name": "Cut off",
+    "takes_locked_files": false,
+    "vault_id": "c04add9183ea63424770e71d302eb322"
+   },
+   "folder": "vault/vaults/cutoff",
+   "password": "T3st!P@ss#2025_gfg",
+   "recovery_key": "RBBE-MCWF-FM99-M00K-K1QG-BKVE-8HEH-0X1S-5J5F-JTGC-ZHTP-E5SW-R2R0-KH8J"
+  },
+  {
+   "expected": {
+    "absorbed": [
+     "evil.exe",
+     "Received d003485a",
+     "Received ff5ebc2b",
+     "Received b80cc1a6",
+     "Received 8f35804c",
+     "Received 79566c47",
+     "film.mp4",
+     "huge.txt",
+     "fine.txt"
+    ],
+    "entries": [
+     {
+      "attributes": 0,
+      "ctime_ns": 1600000000987654321,
+      "file_id": "a9b3cc0c673f5c99f16aeac359720211",
+      "kind": "file",
+      "mtime_ns": 1700000000123456789,
+      "path": "contract.pdf",
+      "sha256": "8b677acc9b4e659abd5491cf0be3c7f4e79ccf1879ded67451c928b337d81f06",
+      "size": 5000,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1600000000987654321,
+      "file_id": "f94d37190196b60b77ccc4c485aec597",
+      "kind": "file",
+      "mtime_ns": 1700000000123456789,
+      "path": "Downloads",
+      "sha256": "7365d029861e32c521f8089b00a6fb32daf0615025b69b599d1ce53501b845c2",
+      "size": 6,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "ccae4977743d6eb30c22d9235b44d528",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "evil.exe",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "d003485a5a23f5aa0123232ee53b7a66",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "Received d003485a",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "ff5ebc2bfdb9ce06cc03a40bb5ccf838",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "Received ff5ebc2b",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "b80cc1a6dd683b783fa2db56beaee8ba",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "Received b80cc1a6",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "8f35804ce5d7df7f08ea6535bc325cdd",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "Received 8f35804c",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "79566c47daf2eb269b06e42e47a8515f",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "Received 79566c47",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "5779a0b323f0555d1d3145843395e42b",
+      "kind": "file",
+      "mtime_ns": 1,
+      "path": "film.mp4",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "d57b33ff78991d887b4c8208a6a63a5c",
+      "kind": "file",
+      "mtime_ns": 9223372036854775807,
+      "path": "huge.txt",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     },
+     {
+      "attributes": 0,
+      "ctime_ns": 1,
+      "file_id": "8a8d02f370f494df88e60c027f9f687a",
+      "kind": "file",
+      "mtime_ns": 7,
+      "path": "fine.txt",
+      "sha256": "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73",
+      "size": 7,
+      "version": 1
+     }
+    ],
+    "fingerprint": "d8ab9b6204213e144402d7ccd3bdafe4",
+    "generation": 2,
+    "header_text": "{\n  \"format\": \"gfgLock vault\",\n  \"version\": 2,\n  \"id\": \"a623fc8b3ed7d2ebbd2c43a721801504\",\n  \"name_slot\": \"VCA+/S8KWRdKZVQ1ZC9eJ8zRkD2ZPvkxBtkz8osdS1a3VNI=\",\n  \"created\": \"2026-12-09T10:30:00+00:00\",\n  \"kdf\": {\n    \"memory_kib\": 64,\n    \"iterations\": 1,\n    \"lanes\": 1\n  },\n  \"salt\": \"VOpUsgm4PxZWQn5LtrkASQ==\",\n  \"password_slot\": \"ndODN2adnraoVxZSK95Qi2c84QK23wSbrCXW8Z0cBzVQC0QRqG1Ot/qhTkTYqlVfW/4MfOKN5U55HDJW\",\n  \"recovery_slot\": \"JkGMTCtjjQzQZG32w78+OM2ldgp8HWQrj3JW/mmoSYMc30kQ9SO6M5DWhV5+9vQp93RWWE+CCgVx172A\",\n  \"public_key\": \"ZN3BhSZzkHShceCAI/7iIk48abaNGxbo7ppoRMZLKwA=\",\n  \"private_slot\": \"USheECmGlgge8p1TN9X5PJsZpIBq+nnjXvonVGlC2inRxoi0b5ToJaez/gRtOCWNP8Xbp7N9gfsP7J6i\",\n  \"mac\": \"hpDoZFkC6fvgQr6dXD+z1FOJyZKI/7j52kKvnbe6Cf0=\"\n}",
+    "mac_body": "{\"created\":\"2026-12-09T10:30:00+00:00\",\"format\":\"gfgLock vault\",\"id\":\"a623fc8b3ed7d2ebbd2c43a721801504\",\"kdf\":{\"iterations\":1,\"lanes\":1,\"memory_kib\":64},\"name_slot\":\"VCA+/S8KWRdKZVQ1ZC9eJ8zRkD2ZPvkxBtkz8osdS1a3VNI=\",\"password_slot\":\"ndODN2adnraoVxZSK95Qi2c84QK23wSbrCXW8Z0cBzVQC0QRqG1Ot/qhTkTYqlVfW/4MfOKN5U55HDJW\",\"private_slot\":\"USheECmGlgge8p1TN9X5PJsZpIBq+nnjXvonVGlC2inRxoi0b5ToJaez/gRtOCWNP8Xbp7N9gfsP7J6i\",\"public_key\":\"ZN3BhSZzkHShceCAI/7iIk48abaNGxbo7ppoRMZLKwA=\",\"recovery_slot\":\"JkGMTCtjjQzQZG32w78+OM2ldgp8HWQrj3JW/mmoSYMc30kQ9SO6M5DWhV5+9vQp93RWWE+CCgVx172A\",\"salt\":\"VOpUsgm4PxZWQn5LtrkASQ==\",\"version\":2}",
+    "name": "Hostile",
+    "pending_inbox": 14,
+    "recovered_name": "Hostile",
+    "takes_locked_files": true,
+    "vault_id": "a623fc8b3ed7d2ebbd2c43a721801504"
+   },
+   "folder": "vault/vaults/hostile",
+   "password": "T3st!P@ss#2025_gfg",
+   "recovery_key": "0JQ9-50GP-C8NE-QCCT-T1XS-07ZC-K8HF-P5HN-YS6M-FW05-VVH6-MAJ9-9FDG-5MTH"
   }
  ],
  "wrong_password_error": "wrong password"

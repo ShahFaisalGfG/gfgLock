@@ -20,6 +20,7 @@ import ctypes
 import sys
 from ctypes import wintypes
 from dataclasses import dataclass, field
+from typing import Any
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QObject, QRectF, Property, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QWindow
@@ -117,6 +118,8 @@ def _windows_build() -> int:
 
 def _transparency_effects() -> bool:
     """Windows' Settings > Personalization > Colors > Transparency effects."""
+    if sys.platform != "win32":
+        return False
     try:
         import winreg
 
@@ -162,13 +165,16 @@ class WindowChrome(QObject, QAbstractNativeEventFilter):
     # Maximize's hover and press while Windows owns it (HTMAXBUTTON): (window, hovered, pressed).
     maximizeButton = Signal(QObject, bool, bool)
 
+    _user32: Any  # Windows only
+    _dwm: Any
+
     def __init__(self, parent: QObject | None = None) -> None:
         QObject.__init__(self, parent)
         QAbstractNativeEventFilter.__init__(self)
         self._frames: dict[int, _Frame] = {}
         self._active = supported()
         self._mica = mica_available()
-        if self._active:
+        if self._active and sys.platform == "win32":
             self._user32 = ctypes.windll.user32
             self._dwm = ctypes.windll.dwmapi
             self._user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
@@ -195,17 +201,25 @@ class WindowChrome(QObject, QAbstractNativeEventFilter):
 
     @Slot(QObject)
     def attach(self, window: QObject) -> None:
-        """Give a window the native frame (again after its flags change, which resets its styles)."""
+        """Give a window the native frame: whenever it opens, as a closed one comes back as a new native
+        window, and after its flags change, which resets its styles."""
         if not self._active or not isinstance(window, QWindow):
             return
         hwnd = int(window.winId())
         if hwnd not in self._frames:
-            self._frames[hwnd] = _Frame(window)
-            window.destroyed.connect(lambda _=None, key=hwnd: self._frames.pop(key, None))
+            before = next((key for key, frame in self._frames.items() if frame.window is window), None)
+            frame = _Frame(window) if before is None else self._frames.pop(before)
+            self._frames[hwnd] = frame
+            if before is None:
+                window.destroyed.connect(lambda _=None: self._forget(frame))
         style = self._user32.GetWindowLongPtrW(hwnd, _GWL_STYLE)
         # No WS_SYSMENU: with it, DWM draws its own minimize, maximize, and close buttons into the
         # extended frame, under the window's.
         wanted = (style | _WS_THICKFRAME | _WS_CAPTION | _WS_MINIMIZEBOX | _WS_MAXIMIZEBOX) & ~_WS_SYSMENU
+        # Read as a property: transientParent() ties the owner's Python object to this window, and a
+        # window that destroys itself on closing (Preferences, say) would take the owner's with it.
+        if window.property("transientParent") is not None:
+            wanted &= ~_WS_MINIMIZEBOX  # Windows would shrink it to a stub of a title bar
         if wanted != style:
             self._user32.SetWindowLongPtrW(hwnd, _GWL_STYLE, wanted)
         if self._mica:
@@ -217,6 +231,9 @@ class WindowChrome(QObject, QAbstractNativeEventFilter):
         # Windows works the client area out again with the new styles.
         self._user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, _SWP_FRAMECHANGED | _SWP_NOMOVE | _SWP_NOSIZE
                                   | _SWP_NOZORDER | _SWP_NOACTIVATE)
+
+    def _forget(self, gone: _Frame) -> None:
+        self._frames = {hwnd: frame for hwnd, frame in self._frames.items() if frame is not gone}
 
     @Slot(QObject, bool)
     def setDark(self, window: QObject, dark: bool) -> None:
@@ -292,6 +309,8 @@ class WindowChrome(QObject, QAbstractNativeEventFilter):
 
     def _hidden_taskbar_edge(self, hwnd: int) -> int:
         """The edge of this window's screen where a hidden (auto-hide) taskbar waits, or -1."""
+        if sys.platform != "win32":
+            return -1
         shell32 = ctypes.windll.shell32
         data = _APPBARDATA(cbSize=ctypes.sizeof(_APPBARDATA))
         if not shell32.SHAppBarMessage(_ABM_GETSTATE, ctypes.byref(data)) & _ABS_AUTOHIDE:

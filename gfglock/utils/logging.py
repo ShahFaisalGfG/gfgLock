@@ -52,6 +52,13 @@ def write_general_log(message: str) -> bool:
     return _append(get_general_log_file(), _line(message))
 
 
+def reason(error: BaseException) -> str:
+    """An error for the log, without the file it was about: Windows' errors carry the whole path."""
+    if isinstance(error, OSError):
+        return f"{type(error).__name__}: {error.strerror or error.errno or 'no reason given'}"
+    return f"{type(error).__name__}: {getattr(error, 'for_log', error)}"
+
+
 def write_log(message: str, level: str = "general", force: bool = False) -> bool:
     """Write one log line as the logging preferences allow; True when it was written.
 

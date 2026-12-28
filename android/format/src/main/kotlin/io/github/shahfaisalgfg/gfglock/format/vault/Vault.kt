@@ -7,8 +7,10 @@
 //                         key from the master key, for a vault that takes files while locked its
 //                         X25519 public key and the private key wrapped by the master key, and an
 //                         HMAC over all of it (Python's canonical JSON of the fields)
+//   vault.gfgv.copy       the same again: without a header nothing opens the vault
 //   index.gfgvi(.journal) the folder tree (VaultIndex)
 //   data/ab/<id>          one blob per file (Blob)
+//   undo/<id>             a file's old parts while an app saves into it (UndoFile)
 //   inbox/<id>            files added while the vault was locked, sealed to its public key
 //
 // The header's MAC uses a key derived from the master key, so a header changed on disk (a lowered
@@ -29,6 +31,7 @@ import io.github.shahfaisalgfg.gfglock.format.readUpTo
 import io.github.shahfaisalgfg.gfglock.format.toHex
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -44,6 +47,9 @@ import java.util.Base64
 
 /** Anything a vault operation reports to the user, in plain words. */
 public class VaultException(message: String, cause: Throwable? = null) : GfgLockException(message, cause)
+
+/** A vault another version of gfgLock made. */
+internal class VaultVersionException(message: String) : GfgLockException(message)
 
 /** Progress of a copy: (bytes done, bytes in all, or -1 when unknown). */
 public typealias VaultProgress = (Long, Long) -> Unit
@@ -98,19 +104,35 @@ public class VaultHeader(
     /** vault.gfgv's text, as json.dump(..., indent=2) writes it. */
     internal fun toText(): String = PyJson.dumpsIndented(fields().also { it["mac"] = b64(mac) })
 
-    /** Write vault.gfgv atomically. */
+    /** Write vault.gfgv atomically, and then its copy. */
     internal fun save(folder: File) {
         val temp = File(folder, "$VAULT_FILE.tmp")
-        FileOutputStream(temp).use {
-            it.write(toText().toByteArray(Charsets.UTF_8))
-            it.flush()
-            it.fd.sync()
+        for (name in NAMES) {
+            FileOutputStream(temp).use {
+                it.write(toText().toByteArray(Charsets.UTF_8))
+                it.flush()
+                it.fd.sync()
+            }
+            Files.move(temp.toPath(), File(folder, name).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }
-        Files.move(temp.toPath(), File(folder, VAULT_FILE).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    /** Make the header's copy, or bring it up to date: an old one would keep an old password working. */
+    internal fun checkCopy(folder: File) {
+        val same = try {
+            File(folder, HEADER_COPY).readBytes().contentEquals(File(folder, VAULT_FILE).readBytes())
+        } catch (error: IOException) {
+            false
+        }
+        if (!same) save(folder)
     }
 
     public companion object {
         public const val VAULT_FILE: String = "vault.gfgv"
+        public const val HEADER_COPY: String = "vault.gfgv.copy"
+
+        /** A folder that holds one of these is a vault. */
+        public val NAMES: Set<String> = setOf(VAULT_FILE, HEADER_COPY)
         public const val FORMAT: String = "gfgLock vault"
         public const val FORMAT_VERSION: Int = 2
         public const val ID_SIZE: Int = 16
@@ -128,9 +150,23 @@ public class VaultHeader(
             }
         }
 
-        /** The header in [folder]; [VaultException] when it isn't a vault or can't be read. */
-        public fun load(folder: File): VaultHeader {
-            val file = File(folder, VAULT_FILE)
+        /**
+         * The header in [folder], or its copy when the header is missing or damaged; [VaultException] when
+         * it isn't a vault or neither can be read.
+         */
+        public fun load(folder: File): VaultHeader = try {
+            read(File(folder, VAULT_FILE))
+        } catch (error: VaultVersionException) {
+            throw VaultException(error.message ?: "", error)
+        } catch (error: VaultException) {
+            try {
+                read(File(folder, HEADER_COPY))
+            } catch (again: GfgLockException) {
+                throw error
+            }
+        }
+
+        private fun read(file: File): VaultHeader {
             if (!file.exists()) throw VaultException("this folder isn't a vault")
             val data = try {
                 val text = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -142,9 +178,9 @@ public class VaultHeader(
             if (data !is Map<*, *> || data["format"] != FORMAT) throw VaultException("this folder isn't a vault")
             val version = data["version"]
             if (version is Long && version < FORMAT_VERSION) {
-                throw VaultException("this vault was made by an early test version of gfgLock and can't be opened by this one")
+                throw VaultVersionException("this vault was made by an early test version of gfgLock and can't be opened by this one")
             }
-            if (version != FORMAT_VERSION.toLong()) throw VaultException("this vault needs a newer gfgLock")
+            if (version != FORMAT_VERSION.toLong()) throw VaultVersionException("this vault needs a newer gfgLock")
             val header = try {
                 val kdfMap = data["kdf"] as Map<*, *>
                 val kdf = KdfParams(intField(kdfMap["memory_kib"]), intField(kdfMap["iterations"]), intField(kdfMap["lanes"]))
@@ -201,6 +237,12 @@ public class Vault(public val folder: File, public val header: VaultHeader) {
         val master = masterFor(password, argon2) ?: return false
         header.verify(master)
         return true
+    }
+
+    /** Throws GfgLockException unless [master] is this vault's key; the vault stays locked. */
+    public fun checkMasterKey(master: ByteArray) {
+        if (master.size != VaultKeys.KEY_SIZE) throw VaultException("the vault's key is damaged")
+        header.verify(master)
     }
 
     private fun masterFor(password: String, argon2: Argon2id): ByteArray? {
@@ -286,7 +328,7 @@ public class Vault(public val folder: File, public val header: VaultHeader) {
         internal const val COPY_STEP = Blob.CHUNK_SIZE * 16
 
         /** True when the folder holds a vault header. */
-        public fun isVault(folder: File): Boolean = File(folder, VaultHeader.VAULT_FILE).isFile
+        public fun isVault(folder: File): Boolean = VaultHeader.NAMES.any { File(folder, it).isFile }
 
         /** The locked vault in [folder]. */
         public fun open(folder: File): Vault = Vault(folder, VaultHeader.load(folder))
@@ -365,6 +407,8 @@ public class Vault(public val folder: File, public val header: VaultHeader) {
     }
 }
 
+private val ID_NAME = Regex("[0-9a-f]{${2 * Blob.ID_SIZE}}")
+
 /** An unlocked vault: its master key, its folder tree, and the operations on its files. */
 public class UnlockedVault internal constructor(
     public val folder: File,
@@ -376,6 +420,22 @@ public class UnlockedVault internal constructor(
         private set
     private var privateKey: ByteArray? = openPrivate()
 
+    /** Held while the master key is used, so [close] never wipes it halfway through. */
+    private val keys = Any()
+
+    @Volatile
+    private var closed = false
+
+    /** Run [use] with the master key; a [VaultException] once the vault is locked. */
+    private inline fun <T> withKeys(use: () -> T): T = synchronized(keys) {
+        checkOpen()
+        use()
+    }
+
+    private fun checkOpen() {
+        if (closed) throw VaultException("the vault is locked")
+    }
+
     /** The vault's name. */
     public val name: String = VaultKeys.openSealed(VaultKeys.subkey(master, Vault.NAME_KEY), header.nameSlot,
         Vault.NAME_AAD + header.vaultId, "the vault's header is damaged").toString(Charsets.UTF_8)
@@ -385,6 +445,58 @@ public class UnlockedVault internal constructor(
 
     init {
         index.load()
+        header.checkCopy(folder)
+        undoCutOffSaves()
+        if (index.fromBackup) listAgain()
+    }
+
+    // Put back the files whose last save was stopped halfway. Another program's file is left alone.
+    private fun undoCutOffSaves() {
+        for (undo in File(folder, UndoFile.FOLDER).listFiles().orEmpty().filter { ID_NAME.matches(it.name) && !UndoFile.inUse(it) }) {
+            val found = try {
+                Blob.recover(Blob.blobPath(folder, hexToBytes(undo.name)), undo, master)
+            } catch (error: IOException) {
+                continue // tried again at the next unlock
+            } catch (error: GfgLockException) {
+                continue
+            } ?: continue
+            val entry = index.files().firstOrNull { it.fileId == undo.name } ?: continue
+            if (entry.size to entry.version != found) index.put(entry.copy(size = found.first, version = found.second))
+        }
+    }
+
+    // The index was damaged and the one before it is in use: list the files added since, and drop the
+    // ones deleted since.
+    private fun listAgain() {
+        val listed = index.files().associateBy { it.fileId }
+        val there = blobFiles().associateBy { it.name }
+        for (id in listed.keys - there.keys) index.remove(listed.getValue(id).path)
+        for (id in (there.keys - listed.keys).sorted()) {
+            entryOf(there.getValue(id))?.let { index.put(it.copy(path = index.uniquePath(it.path))) }
+        }
+        index.save()
+    }
+
+    private fun blobFiles(): List<File> = File(folder, "data").listFiles().orEmpty().filter { it.isDirectory }
+        .flatMap { sub -> sub.listFiles().orEmpty().toList() }
+
+    // A blob's entry from what it says about itself; null when it can't be read. One whose details are
+    // damaged, but not its content, is named after its id.
+    private fun entryOf(blobFile: File): Entry? {
+        val (id, size, version) = try {
+            Blob.open(blobFile, master, privateKey = privateKey).use { Triple(it.fileId, it.size, it.version) }
+        } catch (error: GfgLockException) {
+            return null
+        } catch (error: IOException) {
+            return null
+        }
+        val meta = try {
+            Blob.readMeta(blobFile, master, privateKey).third
+        } catch (error: GfgLockException) {
+            val now = System.currentTimeMillis() * 1_000_000
+            BlobMeta("Recovered/${id.toHex().take(8)}", now, now)
+        }
+        return Entry(meta.path, "file", id.toHex(), size, meta.mtimeNs, meta.ctimeNs, version = version)
     }
 
     private fun openPrivate(): ByteArray? {
@@ -401,14 +513,14 @@ public class UnlockedVault internal constructor(
     /** The public key's fingerprint ("" for a sealed vault). */
     public val fingerprint: String get() = if (header.publicKey.isNotEmpty()) VaultKeys.fingerprint(header.publicKey) else ""
 
-    /** The master key, for code that reads and writes blobs itself (the Files provider). */
-    public val masterKey: ByteArray get() = master
+    /** A copy of the master key, for the biometric unlock. */
+    public val masterKey: ByteArray get() = withKeys { master.copyOf() }
 
     /**
      * Let files be added while the vault is locked (a new public key), or seal it (the key is
      * dropped, so files sealed to it are refused). Files waiting in the inbox join first.
      */
-    public fun setTakesLockedFiles(on: Boolean) {
+    public fun setTakesLockedFiles(on: Boolean): Unit = withKeys {
         if (on == takesLockedFiles) return
         val (public, privateSlot) = if (on) {
             Vault.keyPair(master, header.vaultId)
@@ -435,9 +547,14 @@ public class UnlockedVault internal constructor(
         val path = index.uniquePath(dest)
         val fileId = randomBytes(Blob.ID_SIZE)
         val target = Blob.blobPath(folder, fileId)
-        val blob = Blob.create(target, master, BlobMeta(path, mtimeNs, ctimeNs), fileId)
+        val blob = withKeys { Blob.create(target, master, BlobMeta(path, mtimeNs, ctimeNs), fileId) }
         Vault.copyInto(source, blob, target, size, progress, stop)
-        return index.put(Entry(path, "file", fileId.toHex(), blob.size, mtimeNs, ctimeNs, version = blob.version))
+        return try {
+            index.put(Entry(path, "file", fileId.toHex(), blob.size, mtimeNs, ctimeNs, version = blob.version))
+        } catch (error: Throwable) {
+            target.delete() // locked meanwhile: the vault doesn't have this file
+            throw error
+        }
     }
 
     /** A new, empty file at [path] (which must be free), open for writing. */
@@ -445,7 +562,7 @@ public class UnlockedVault internal constructor(
         if (index.get(path) != null) throw VaultException("something with that name is already there")
         val now = System.currentTimeMillis() * 1_000_000
         val fileId = randomBytes(Blob.ID_SIZE)
-        val blob = Blob.create(Blob.blobPath(folder, fileId), master, BlobMeta(VaultPaths.clean(path), now, now), fileId)
+        val blob = withKeys { Blob.create(Blob.blobPath(folder, fileId), master, BlobMeta(VaultPaths.clean(path), now, now), fileId, Blob.undoPath(folder, fileId)) }
         val entry = try {
             index.put(Entry(path, "file", fileId.toHex(), 0, now, now, attributes, version = blob.version))
         } catch (error: Throwable) {
@@ -474,10 +591,14 @@ public class UnlockedVault internal constructor(
     public fun openFile(path: String, writable: Boolean = false): Blob {
         val entry = index.get(path)
         if (entry == null || entry.isDir) throw VaultException("that file isn't in the vault any more")
-        val blob = Blob.open(Blob.blobPath(folder, hexToBytes(entry.fileId)), master, writable)
+        val id = hexToBytes(entry.fileId)
+        val blob = withKeys { Blob.open(Blob.blobPath(folder, id), master, writable, undo = Blob.undoPath(folder, id)) }
         if (blob.version < entry.version) {
             blob.close()
             throw BlobException("${entry.name} was replaced by an older copy of itself outside gfgLock")
+        }
+        if (writable && (entry.size != blob.size || entry.version != blob.version)) {
+            index.put(entry.copy(size = blob.size, version = blob.version)) // the last save wasn't recorded
         }
         return blob
     }
@@ -519,7 +640,7 @@ public class UnlockedVault internal constructor(
     }
 
     private fun storeMeta(entry: Entry) {
-        Blob.open(Blob.blobPath(folder, hexToBytes(entry.fileId)), master, writable = true).use {
+        withKeys { Blob.open(Blob.blobPath(folder, hexToBytes(entry.fileId)), master, writable = true) }.use {
             it.setMeta(BlobMeta(entry.path, entry.mtimeNs, entry.ctimeNs))
         }
     }
@@ -530,22 +651,29 @@ public class UnlockedVault internal constructor(
      * Move files added while the vault was locked into its folders; returns them. A sealed vault
      * has no private key, so anything in its inbox stays there unopened (see [foreignInbox]).
      */
-    public fun absorbInbox(): List<Entry> {
+    public fun absorbInbox(): List<Entry> = withKeys {
         val inbox = File(folder, "inbox")
         val private = privateKey
         if (!inbox.isDirectory || private == null) return emptyList()
         val added = ArrayList<Entry>()
+        val listed = index.files().associateBy { it.fileId }
         for (sealed in inbox.listFiles().orEmpty().sortedBy { it.name.lowercase() }) {
             if (!sealed.isFile) continue
             val fileId: ByteArray
+            val known: Entry?
+            val target: File
             val meta: BlobMeta
             val size: Long
             val version: Long
             try {
-                val read = Blob.readMeta(sealed, master, private)
-                fileId = read.first
-                meta = read.third
+                val (id, kind) = Blob.readId(sealed)
+                fileId = id
+                known = listed[id.toHex()]
+                target = Blob.blobPath(folder, id)
+                // Anyone can put a file here: it may not take the place of one in the vault.
+                if (target.exists() || (known != null && kind != Blob.KIND_MASTER)) continue
                 Blob.rewrap(sealed, master, private)
+                meta = Blob.readMeta(sealed, master).third
                 Blob.open(sealed, master).use {
                     size = it.size
                     version = it.version
@@ -555,15 +683,32 @@ public class UnlockedVault internal constructor(
             } catch (error: java.io.IOException) {
                 continue
             }
-            val dest = index.uniquePath(meta.path)
-            val target = Blob.blobPath(folder, fileId)
+            // Listed first: a file this is cut off for is still in the inbox, and moves next time.
+            val entry = known
+                ?: listReceived(Entry(meta.path, "file", fileId.toHex(), size, meta.mtimeNs, meta.ctimeNs, version = version))
+                ?: continue
             target.parentFile?.mkdirs()
             Files.move(sealed.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            val entry = index.put(Entry(dest, "file", fileId.toHex(), size, meta.mtimeNs, meta.ctimeNs, version = version))
-            if (dest != meta.path) storeMeta(entry)
+            if (entry.path != meta.path) storeMeta(entry)
             added.add(entry)
         }
-        return added
+        added
+    }
+
+    /**
+     * List a file from the inbox where it asks to be, or else in the top folder: whoever sent it didn't
+     * see what the vault holds, and may have made its path up. Null when no name is left for it.
+     */
+    private fun listReceived(entry: Entry): Entry? {
+        val name = entry.path.replace('\\', '/').substringAfterLast('/')
+        for (path in listOf(entry.path, name, "Received ${entry.fileId.take(8)}")) {
+            try {
+                if (VaultPaths.clean(path).isNotEmpty()) return index.put(entry.copy(path = index.uniquePath(path)))
+            } catch (error: VaultPathException) {
+                continue
+            }
+        }
+        return null
     }
 
     /** How many files wait in the inbox of a sealed vault: put there outside gfgLock, never added. */
@@ -577,40 +722,23 @@ public class UnlockedVault internal constructor(
     public fun repair(): Pair<Int, Int> {
         val entries = ArrayList<Entry>()
         var bad = 0
-        val data = File(folder, "data")
         val paths = HashSet<String>()
-        val blobs = data.listFiles().orEmpty().filter { it.isDirectory }
-            .flatMap { sub -> sub.listFiles().orEmpty().toList() }
-            .sortedBy { "${it.parentFile.name}/${it.name}".lowercase() }
-        for (blobFile in blobs) {
-            val fileId: ByteArray
-            val meta: BlobMeta
-            val size: Long
-            val version: Long
-            try {
-                val read = Blob.readMeta(blobFile, master, privateKey)
-                fileId = read.first
-                meta = read.third
-                Blob.open(blobFile, master).use {
-                    size = it.size
-                    version = it.version
-                }
-            } catch (error: GfgLockException) {
-                bad++
-                continue
-            } catch (error: java.io.IOException) {
+        for (blobFile in blobFiles().sortedBy { "${it.parentFile.name}/${it.name}".lowercase() }) {
+            checkOpen()
+            val found = entryOf(blobFile)
+            if (found == null) {
                 bad++
                 continue
             }
-            var path = meta.path
+            var path = found.path
             var number = 2
             while (VaultPaths.key(path) in paths) {
-                val dot = meta.path.lastIndexOf('.')
-                path = if (dot >= 0) "${meta.path.substring(0, dot)} ($number).${meta.path.substring(dot + 1)}" else "${meta.path} ($number)"
+                val dot = found.path.lastIndexOf('.')
+                path = if (dot >= 0) "${found.path.substring(0, dot)} ($number).${found.path.substring(dot + 1)}" else "${found.path} ($number)"
                 number++
             }
             paths.add(VaultPaths.key(path))
-            entries.add(Entry(path, "file", fileId.toHex(), size, meta.mtimeNs, meta.ctimeNs, version = version))
+            entries.add(found.copy(path = path))
         }
         val folders = HashSet<String>()
         for (entry in entries) {
@@ -622,6 +750,7 @@ public class UnlockedVault internal constructor(
         }
         val files = entries.size
         folders.sortedWith(PyJson::compareCodePoints).forEach { entries.add(Entry(it, "dir")) }
+        checkOpen() // read with a wiped key, the last blobs would look damaged
         index.replaceAll(entries)
         return files to bad
     }
@@ -632,16 +761,19 @@ public class UnlockedVault internal constructor(
     public fun changePassword(newPassword: String, argon2: Argon2id, kdf: KdfParams = KdfParams.DEFAULT) {
         if (newPassword.isEmpty()) throw VaultException("choose a password")
         val salt = randomBytes(16)
-        val slot = VaultKeys.seal(VaultKeys.passwordKek(newPassword, kdf, salt, argon2), master, Vault.PASSWORD_AAD + header.vaultId)
-        saveHeader(header.copy(kdf = kdf, salt = salt, passwordSlot = slot))
+        val kek = VaultKeys.passwordKek(newPassword, kdf, salt, argon2)
+        withKeys {
+            val slot = VaultKeys.seal(kek, master, Vault.PASSWORD_AAD + header.vaultId)
+            saveHeader(header.copy(kdf = kdf, salt = salt, passwordSlot = slot))
+        }
     }
 
     /** Replace the recovery key; the old one stops working. Returns the new key's text. */
-    public fun newRecoveryKey(): String {
+    public fun newRecoveryKey(): String = withKeys {
         val recovery = VaultKeys.newRecoveryKey()
         val slot = VaultKeys.seal(VaultKeys.recoveryKek(recovery, header.vaultId), master, Vault.RECOVERY_AAD + header.vaultId)
         saveHeader(header.copy(recoverySlot = slot))
-        return VaultKeys.formatRecoveryKey(recovery)
+        VaultKeys.formatRecoveryKey(recovery)
     }
 
     private fun saveHeader(newHeader: VaultHeader) {
@@ -650,10 +782,14 @@ public class UnlockedVault internal constructor(
         header = signed
     }
 
-    /** Save the folder tree and forget the keys. */
-    override fun close() {
-        index.close()
-        master.fill(0)
-        privateKey?.fill(0)
+    /** Save the folder tree and forget the keys. Whatever still runs on the vault fails from here on. */
+    override fun close(): Unit = synchronized(keys) {
+        closed = true
+        try {
+            index.close()
+        } finally {
+            master.fill(0)
+            privateKey?.fill(0)
+        }
     }
 }

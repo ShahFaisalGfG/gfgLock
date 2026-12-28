@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts gfgLock from its AppImage. Named (or linked as) gfglock, or given cli first, it is the command line.
+here="$(dirname "$(readlink -f "$0")")"
+if [ "$(basename "${ARGV0:-gfgLock}")" = gfglock ]; then
+    exec "$here/gfglock" "$@"
+elif [ "${1:-}" = cli ]; then
+    shift
+    exec "$here/gfglock" "$@"
+fi
+exec "$here/gfgLock" "$@"

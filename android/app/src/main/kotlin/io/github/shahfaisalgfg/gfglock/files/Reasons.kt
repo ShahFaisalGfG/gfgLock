@@ -13,7 +13,6 @@ enum class Reason(val sentence: String) {
     NEWER_VERSION("Made by a newer gfgLock. Update the app"),
     CHANGED("The file changed while being read. Try again"),
     NOT_REMOVED("The original couldn't be deleted, so nothing was changed"),
-    UNSAFE_NAME("The stored file name isn't safe to restore"),
     NAME_NOT_RESTORABLE("Unsupported file name. Rename it and try again"),
     NAME_TOO_LONG("The file name is too long"),
     TOO_LARGE("The file is too large"),

@@ -47,7 +47,7 @@ Decrypting restores the name, the contents, and the modification time. Other det
 - ❌ No accounts or registration required
 - ❌ No third-party analytics or tracking
 - ✅ The only connection is the update check: at most once a day, one request to GitHub carrying gfgLock's name and version, never your files, passwords, or settings. Turn it off in **Preferences > Updates** or during installation; the [privacy policy](../PRIVACY.md) has the details
-- ✅ An update installs only when its publisher signature (ECDSA P-256, checked with Windows' own crypto) and every file's SHA-256 checksum match
+- ✅ An update installs only when its publisher signature (ECDSA P-256, checked with Windows' own crypto, or with OpenSSL on Linux) and every file's SHA-256 checksum match
 
 ## Best Practices
 

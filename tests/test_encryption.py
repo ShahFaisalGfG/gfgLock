@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 
+from gfglock import system
 from gfglock.core import file_ops, format_v2, native_bridge, py_cipher
 from gfglock.core.format_v2 import Header, KdfParams, KeyRing
 from tests.v1_writer import HEADER_SIZES, SALT_SIZE, v1_bytes, v1_key
@@ -382,6 +383,7 @@ class TestStop:
 
 
 class TestMetadata:
+    @pytest.mark.skipif(not system.ON_WINDOWS, reason="Windows' mark")
     def test_mtime_and_mark_of_the_web_are_restored(self, engine, tmp_path, keys):
         source = tmp_path / "download.pdf"
         source.write_bytes(b"%PDF-1.7")
@@ -399,6 +401,7 @@ class TestMetadata:
         with open(result.output + ":Zone.Identifier", "rb") as fh:
             assert fh.read() == mark
 
+    @pytest.mark.skipif(not system.ON_WINDOWS, reason="Windows' mark")
     def test_mark_of_the_web_survives_encrypt_and_decrypt(self, engine, tmp_path, keys):
         source = tmp_path / "invoice.docm"
         source.write_bytes(b"macros")
@@ -428,6 +431,7 @@ class TestMetadata:
         assert Path(result.output).read_bytes() == b"very old"
 
     @requires_native
+    @pytest.mark.skipif(not system.ON_WINDOWS, reason="a lone surrogate is a name on Windows only")
     def test_a_path_the_native_engine_cant_take_uses_the_python_one(self, tmp_path, keys):
         """A lone surrogate is a valid NTFS name but not valid UTF-8, which the native engine needs."""
         folder = tmp_path / "odd\ud800name"

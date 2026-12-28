@@ -8,6 +8,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QModelIndex, Qt
 from PySide6.QtWidgets import QApplication
 
+from gfglock.system import ON_WINDOWS
 from gfglock.models.file_model import COUNTS_INTERVAL_MS, FileListModel
 
 
@@ -94,7 +95,7 @@ class TestAddScanned:
         inserts = []
         model.rowsInserted.connect(lambda *args: inserts.append(args))
         path = str(tmp_path / "a.txt")
-        assert model.add_scanned([(path, 10), (path.upper(), 10), (str(tmp_path / "b.txt"), 20)]) == 2
+        assert model.add_scanned([(path, 10), (path.upper() if ON_WINDOWS else path, 10), (str(tmp_path / "b.txt"), 20)]) == 2
         assert model.count == 2 and len(inserts) == 1
         assert model.totalSize == "30 B"
 

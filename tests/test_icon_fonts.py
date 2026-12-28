@@ -87,3 +87,8 @@ def test_every_chosen_icon_has_a_filled_form():
     """An unmapped tab or section icon would stay outlined while chosen."""
     missing = _chosen_icons() - set(_fluent_icons())
     assert not missing, f"add to Theme.fluentIcons (Media Downloader's scripts/make_icon_fonts.py): {sorted(missing)}"
+
+def test_linux_has_every_icon():
+    """Linux has no Segoe icon font, so an icon left out of the map would be blank there."""
+    names = set(re.findall(r'^\s*"?(\w+)"?: "', _map_body("icons"), re.M))
+    assert not names - set(_fluent_icons())

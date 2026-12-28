@@ -1,9 +1,8 @@
 # encrypt_ctrl.py - one tab's file queue and the encrypt, decrypt, or check runs over it
 
-import ctypes
 import os
 import time
-from ctypes import wintypes
+from collections.abc import Callable
 
 from PySide6.QtCore import Property, QObject, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -39,6 +38,8 @@ from gfglock.models.file_model import (
 from gfglock.services.folder_scanner import FolderScanWorker, ScanReport
 from gfglock.services.notifier import notify
 from gfglock.services.worker import EncryptDecryptWorker
+from gfglock.system import FILE_MANAGER
+from gfglock.system.desktop import choose_app, open_path, show_in_folder
 from gfglock.utils.logging import write_log, write_session_separator
 from gfglock.utils.settings import load_settings
 
@@ -56,32 +57,10 @@ _NOTIFY_AFTER_S = 10.0
 # How long shutdown waits for cancelled folder scans (they stop at their next directory entry).
 _SCAN_STOP_WAIT_MS = 2000
 
-_shell32 = ctypes.WinDLL("shell32")
-_shell32.ILCreateFromPathW.argtypes = [wintypes.LPCWSTR]
-_shell32.ILCreateFromPathW.restype = ctypes.c_void_p
-_shell32.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, wintypes.DWORD]
-_shell32.SHOpenFolderAndSelectItems.restype = ctypes.HRESULT  # raises OSError for a failure code
-_shell32.ILFree.argtypes = [ctypes.c_void_p]
-_shell32.ILFree.restype = None
-
 
 def _were(count: int) -> str:
     """'was' for one, 'were' for any other count."""
     return "was" if count == 1 else "were"
-
-
-def _select_in_explorer(path: str) -> None:
-    """Open File Explorer at the file's folder with the file selected; raises OSError on failure.
-
-    The shell call needs COM, which Qt has already initialised on the GUI thread.
-    """
-    item = _shell32.ILCreateFromPathW(path)
-    if not item:
-        raise OSError(f"File Explorer can't find {path}")
-    try:
-        _shell32.SHOpenFolderAndSelectItems(item, 0, None, 0)
-    finally:
-        _shell32.ILFree(item)
 
 
 class EncryptController(QObject):
@@ -353,6 +332,13 @@ class EncryptController(QObject):
         else:
             self._show_file(output)
 
+    @Slot(int)
+    def openRowWith(self, row: int) -> None:
+        """Open a decrypted file with an app chosen from the system's list."""
+        output = self._file_model.outputAt(row)
+        if output and self._mode == MODE_DECRYPT:
+            self._open(output, "Couldn't open that file. It may have been moved or deleted.", choose_app)
+
     @Slot()
     def openLastFile(self) -> None:
         """Open the one file the last run decrypted, or show the one it encrypted."""
@@ -390,24 +376,26 @@ class EncryptController(QObject):
             self.notice.emit(f"Copied the results of {plural(len(text.splitlines()), 'file')}.")
 
     def _show_file(self, path: str) -> None:
-        """Select a file in File Explorer, or open its folder when the file is gone."""
+        """Select a file in the file manager, or open its folder when the file is gone."""
         if not path:
             return
         try:
             if os.path.exists(path):
-                _select_in_explorer(os.path.normpath(path))
+                show_in_folder(path)
             elif os.path.isdir(os.path.dirname(path)):
-                os.startfile(os.path.dirname(path))  # type: ignore[attr-defined]
+                open_path(os.path.dirname(path))
             else:
                 self.notice.emit("That file and its folder were moved or deleted.")
         except OSError as error:
-            write_log(f"Could not open File Explorer for {path}: {error}", "critical")
-            self.notice.emit("Couldn't open File Explorer for that file.")
+            write_log(f"Could not open {FILE_MANAGER} for {path}: {error}", "critical")
+            self.notice.emit(f"Couldn't open {FILE_MANAGER} for that file.")
 
-    def _open(self, path: str, failure: str) -> None:
-        """Open a file or folder with its usual program, saying so when it can't be."""
+    def _open(self, path: str, failure: str, opener: Callable[[str], object] | None = None) -> None:
+        """Open a file or folder with its usual program or by `opener`, saying so when it can't be."""
         try:
-            os.startfile(path)  # type: ignore[attr-defined]
+            if not os.path.exists(path):
+                raise FileNotFoundError(path)
+            (opener or open_path)(path)
         except OSError as error:
             write_log(f"Could not open {path}: {error}", "critical")
             self.notice.emit(failure)

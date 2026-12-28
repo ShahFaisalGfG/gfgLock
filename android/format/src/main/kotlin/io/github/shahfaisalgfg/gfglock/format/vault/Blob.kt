@@ -14,7 +14,8 @@
 //
 // Every chunk takes a fresh random nonce each time it is written; its AAD is the file id and its
 // index. The version rises once each time the blob is opened and written, recorded at once, so
-// after a crash the blob is never older than its index entry.
+// after a crash the blob is never older than its index entry. A save that is cut off is undone at the
+// next unlock: see UndoFile.
 
 package io.github.shahfaisalgfg.gfglock.format.vault
 
@@ -24,9 +25,13 @@ import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 import io.github.shahfaisalgfg.gfglock.format.PyJson
 import io.github.shahfaisalgfg.gfglock.format.PyJson.field
 import io.github.shahfaisalgfg.gfglock.format.randomBytes
+import io.github.shahfaisalgfg.gfglock.format.readUpTo
 import io.github.shahfaisalgfg.gfglock.format.toHex
 import java.io.Closeable
+import java.io.DataInputStream
 import java.io.File
+import java.io.IOException
+import java.math.BigInteger
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
@@ -55,11 +60,20 @@ public data class BlobMeta(val path: String, val mtimeNs: Long, val ctimeNs: Lon
                 val length = ((raw[0].toInt() and 0xff) shl 8) or (raw[1].toInt() and 0xff)
                 val text = String(raw, 2, minOf(length, raw.size - 2), Charsets.UTF_8)
                 val data = PyJson.loads(text) as Map<*, *>
-                return BlobMeta(data.field("path").toString(), (data.field("mtime") as Number).toLong(),
-                    (data.field("ctime") as Number).toLong())
+                return BlobMeta(data.field("path").toString(), time(data.field("mtime")), time(data.field("ctime")))
             } catch (error: RuntimeException) {
                 throw BlobException("a vault file's details are damaged", error)
+            } catch (error: StackOverflowError) { // lists inside lists, made to stop the reader
+                throw BlobException("a vault file's details are damaged", error)
             }
+        }
+
+        // A time in nanoseconds held within 64 bits, as the desktop holds it.
+        private fun time(value: Any?): Long = when (value) {
+            is Long -> value
+            is BigInteger -> if (value.signum() < 0) Long.MIN_VALUE else Long.MAX_VALUE // only for what Long can't hold
+            is Double -> if (value.isFinite()) value.toLong() else throw IllegalArgumentException("a time isn't a number")
+            else -> throw IllegalArgumentException("a time isn't a number")
         }
     }
 }
@@ -74,6 +88,7 @@ public class Blob private constructor(
     private val prefix: ByteArray,
     private val fileKey: ByteArray,
     private val writable: Boolean,
+    private val undo: UndoFile?,
 ) : Closeable {
     /** The blob's 16-byte id. */
     public val fileId: ByteArray = prefix.copyOfRange(10, 26)
@@ -81,11 +96,14 @@ public class Blob private constructor(
     private var contentSize: Long
     private var contentVersion: Long
     private var written = false // written since it was opened (the version rose)
-    private var padded = true // the length on disk matches the size
+    private var unsaved = false // changed since the last finished save
+    private var savedSize: Long // what a cut-off save goes back to
+    private var ahead = 0L
 
     init {
         val (size, version) = readState()
         contentSize = size
+        savedSize = size
         contentVersion = version
         if (channel.size() < storedSize(contentSize)) throw BlobException("a vault file was cut short")
     }
@@ -123,21 +141,28 @@ public class Blob private constructor(
         val newSize = maxOf(contentSize, end)
         var first = offset / CHUNK_SIZE
         if (offset > contentSize) first = contentSize / CHUNK_SIZE // the gap from the old end fills with zeros
+        val last = (end - 1) / CHUNK_SIZE
         val oldChunks = chunkCount(contentSize)
-        for (index in first..(end - 1) / CHUNK_SIZE) {
-            val start = index * CHUNK_SIZE
-            val chunkEnd = minOf(newSize, start + CHUNK_SIZE)
-            val plain = ByteArray((chunkEnd - start).toInt())
-            if (index < oldChunks) readChunk(index).let { it.copyInto(plain, 0, 0, minOf(it.size, plain.size)) }
-            val lo = maxOf(offset, start)
-            val hi = minOf(end, chunkEnd)
-            if (lo < hi) data.copyInto(plain, (lo - start).toInt(), from + (lo - offset).toInt(), from + (hi - offset).toInt())
-            writeChunk(index, plain)
+        keepOld(first, last)
+        // The last chunk so far grows: should the storage fill up, it goes back to the size on record.
+        val growing = if (newSize > contentSize && first < oldChunks && contentSize % CHUNK_SIZE != 0L) oldChunks - 1 else -1
+        val before = if (growing >= 0) storedChunk(growing, contentSize) else null
+        try {
+            for (index in first..last) {
+                val start = index * CHUNK_SIZE
+                val chunkEnd = minOf(newSize, start + CHUNK_SIZE)
+                val plain = ByteArray((chunkEnd - start).toInt())
+                if (index < oldChunks) readChunk(index).let { it.copyInto(plain, 0, 0, minOf(it.size, plain.size)) }
+                val lo = maxOf(offset, start)
+                val hi = minOf(end, chunkEnd)
+                if (lo < hi) data.copyInto(plain, (lo - start).toInt(), from + (lo - offset).toInt(), from + (hi - offset).toInt())
+                writeChunk(index, plain)
+            }
+        } catch (error: IOException) {
+            if (before != null) writeAt(HEADER_SIZE + growing * STORED_CHUNK, before)
+            throw error
         }
-        if (newSize != contentSize) {
-            contentSize = newSize
-            padded = false
-        }
+        contentSize = newSize
     }
 
     /** Set the content size: shorter cuts the end off, longer adds zeros. */
@@ -151,10 +176,10 @@ public class Blob private constructor(
         }
         if (size < contentSize && size % CHUNK_SIZE != 0L) {
             val last = size / CHUNK_SIZE
+            keepOld(last, last)
             writeChunk(last, readChunk(last).copyOf((size - last * CHUNK_SIZE).toInt()))
         }
         contentSize = size
-        padded = false
     }
 
     /** Rewrite the path and times stored in the blob. */
@@ -168,7 +193,7 @@ public class Blob private constructor(
     @Synchronized
     public fun flush() {
         if (writable) {
-            settle()
+            finishSave()
             channel.force(true)
         }
     }
@@ -178,9 +203,10 @@ public class Blob private constructor(
     override fun close() {
         if (channel.isOpen) {
             try {
-                if (writable) settle()
+                if (writable) finishSave()
             } finally {
                 channel.close()
+                undo?.close()
             }
         }
     }
@@ -193,6 +219,7 @@ public class Blob private constructor(
     // blob is never older than the index entry written later.
     private fun beginWrite() {
         checkWritable()
+        unsaved = true
         if (!written) {
             written = true
             contentVersion++
@@ -201,30 +228,53 @@ public class Blob private constructor(
         }
     }
 
-    // Bring the length on disk to the padded length for the size, with random bytes past the
-    // chunks, and record the size.
-    private fun settle() {
-        if (padded) return
+    // Before these chunks are overwritten, put the ones of the last finished save in the undo file. An
+    // app overwriting a file from front to back has more and more of them saved ahead.
+    private fun keepOld(first: Long, last: Long) {
+        val saved = (undo ?: return).saved
+        ahead = if (first - 1 in saved) minOf(MOST_AHEAD, ahead * 2 + 1) else 0
+        val chunks = chunkCount(savedSize)
+        if ((first until minOf(last + 1, chunks)).all { it in saved }) return
+        val wanted = (first until minOf(last + 1 + ahead, chunks)).filter { it !in saved }
+        undo.save(fileId, sealState(fileKey, prefix, savedSize, contentVersion), wanted.map { it to storedChunk(it, savedSize) })
+    }
+
+    // Make what was written since the last save the file: its content onto the storage, then its size,
+    // and only then drop the old parts. The length on disk becomes the padded length for the size.
+    private fun finishSave() {
+        if (!unsaved) return
         val target = paddedLength(storedSize(contentSize))
-        var length = channel.size()
-        if (length > target) channel.truncate(target)
-        while (length < target) {
-            val step = minOf(FILL_STEP.toLong(), target - length).toInt()
-            writeAt(length, randomBytes(step))
-            length += step
+        val length = channel.size()
+        pad(length, target)
+        if (savedSize > 0) channel.force(true)
+        if (contentSize != savedSize) {
+            writeState()
+            channel.force(true)
         }
-        writeState()
-        padded = true
+        undo?.clear()
+        if (length > target) channel.truncate(target)
+        savedSize = contentSize
+        unsaved = false
+    }
+
+    // Random bytes past the chunks up to the padded length. Full storage leaves them out: the file
+    // itself is complete, and only its size shows more exactly.
+    private fun pad(from: Long, target: Long) {
+        var length = from
+        try {
+            while (length < target) {
+                val step = minOf(FILL_STEP.toLong(), target - length).toInt()
+                writeAt(length, randomBytes(step))
+                length += step
+            }
+        } catch (error: IOException) {
+            if (error.message?.contains("No space left") != true) throw error
+        }
     }
 
     private fun readState(): Pair<Long, Long> {
-        val plain = try {
-            VaultKeys.openSealed(fileKey, readAt(STATE_OFFSET.toLong(), STATE_SIZE), prefix + STATE_LABEL, "")
-        } catch (error: VaultKeyException) {
-            throw BlobException("a vault file is damaged or was changed outside gfgLock", error)
-        }
-        val buffer = ByteBuffer.wrap(plain)
-        return buffer.long to buffer.long
+        return openState(fileKey, prefix, readAt(STATE_OFFSET.toLong(), STATE_SIZE))
+            ?: throw BlobException("a vault file is damaged or was changed outside gfgLock")
     }
 
     private fun writeState() {
@@ -232,15 +282,21 @@ public class Blob private constructor(
     }
 
     private fun readChunk(index: Long): ByteArray {
-        val length = (minOf(CHUNK_SIZE.toLong(), contentSize - index * CHUNK_SIZE) + CHUNK_OVERHEAD).toInt()
-        val stored = readAt(HEADER_SIZE + index * STORED_CHUNK, length)
-        if (stored.size != length) throw BlobException("a vault file was cut short")
+        val stored = storedChunk(index, contentSize)
         try {
             return aead.open(stored.copyOf(VaultKeys.NONCE_SIZE), stored, chunkAad(fileId, index),
                 VaultKeys.NONCE_SIZE, stored.size - VaultKeys.NONCE_SIZE)
         } catch (error: AuthenticationException) {
             throw BlobException("a vault file is damaged or was changed outside gfgLock", error)
         }
+    }
+
+    // A chunk as it is on the storage, in a file of this size.
+    private fun storedChunk(index: Long, size: Long): ByteArray {
+        val length = storedLength(index, size)
+        val stored = readAt(HEADER_SIZE + index * STORED_CHUNK, length)
+        if (stored.size != length) throw BlobException("a vault file was cut short")
+        return stored
     }
 
     private fun writeChunk(index: Long, plain: ByteArray) {
@@ -277,6 +333,7 @@ public class Blob private constructor(
         private const val PREFIX_SIZE = 8 + 1 + 1 + 16
         private const val STATE_SIZE = VaultKeys.NONCE_SIZE + 16 + VaultKeys.TAG_SIZE
         private const val FILL_STEP = 1024 * 1024
+        private const val MOST_AHEAD = 128L
         private val SEALED_LABEL = "gfgLock vault inbox file key".toByteArray()
         private val META_LABEL = "meta".toByteArray()
         private val STATE_LABEL = "state".toByteArray()
@@ -306,6 +363,12 @@ public class Blob private constructor(
             return File(File(File(folder, "data"), name.substring(0, 2)), name)
         }
 
+        /** Where the undo file of a blob with this id lives while an app saves into it. */
+        internal fun undoPath(folder: File, fileId: ByteArray): File = File(File(folder, UndoFile.FOLDER), fileId.toHex())
+
+        // How many bytes a chunk takes on the storage, in a file of this size.
+        private fun storedLength(index: Long, size: Long): Int = (minOf(CHUNK_SIZE.toLong(), size - index * CHUNK_SIZE) + CHUNK_OVERHEAD).toInt()
+
         internal fun chunkAad(fileId: ByteArray, index: Long): ByteArray =
             ByteBuffer.allocate(24).put(fileId).putLong(index).array()
 
@@ -316,11 +379,11 @@ public class Blob private constructor(
             VaultKeys.seal(fileKey, ByteBuffer.allocate(16).putLong(size).putLong(version).array(), prefix + STATE_LABEL)
 
         /** A new, empty blob at [path] whose key is wrapped with the master key. */
-        public fun create(path: File, master: ByteArray, meta: BlobMeta, fileId: ByteArray = randomBytes(ID_SIZE)): Blob {
+        public fun create(path: File, master: ByteArray, meta: BlobMeta, fileId: ByteArray = randomBytes(ID_SIZE), undo: File? = null): Blob {
             val fileKey = VaultKeys.newKey()
             val prefix = prefix(KIND_MASTER, fileId)
             val keySection = VaultKeys.seal(master, fileKey, prefix).copyOf(KEY_SECTION)
-            return writeNew(path, prefix, keySection, fileKey, meta)
+            return writeNew(path, prefix, keySection, fileKey, meta, undo)
         }
 
         /** A new, empty blob that only the vault's private key opens (for a locked vault). */
@@ -333,10 +396,10 @@ public class Blob private constructor(
             return writeNew(path, prefix, keySection, fileKey, meta)
         }
 
-        private fun writeNew(path: File, prefix: ByteArray, keySection: ByteArray, fileKey: ByteArray, meta: BlobMeta): Blob {
+        private fun writeNew(path: File, prefix: ByteArray, keySection: ByteArray, fileKey: ByteArray, meta: BlobMeta, undo: File? = null): Blob {
             check(keySection.size == KEY_SECTION) { "key section size" }
             path.parentFile?.mkdirs()
-            val channel = FileChannel.open(path.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.READ, StandardOpenOption.WRITE)
+            val channel = openChannel(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.READ, StandardOpenOption.WRITE)
             try {
                 val head = ByteBuffer.allocate(HEADER_SIZE)
                 head.put(prefix).put(keySection).position(STATE_OFFSET)
@@ -344,9 +407,9 @@ public class Blob private constructor(
                 head.put(VaultKeys.seal(fileKey, meta.pack(), prefix + META_LABEL))
                 head.flip()
                 while (head.hasRemaining()) channel.write(head)
-                val blob = Blob(channel, prefix, fileKey, true)
+                val blob = Blob(channel, prefix, fileKey, true, undo?.let(::UndoFile))
                 blob.written = true // version 1 is this first write
-                blob.padded = false
+                blob.unsaved = true
                 return blob
             } catch (error: Throwable) {
                 channel.close()
@@ -356,16 +419,16 @@ public class Blob private constructor(
         }
 
         /** Open a blob; a sealed one needs the vault's private key as well. */
-        public fun open(path: File, master: ByteArray, writable: Boolean = false, privateKey: ByteArray? = null): Blob {
+        public fun open(path: File, master: ByteArray, writable: Boolean = false, privateKey: ByteArray? = null, undo: File? = null): Blob {
             val channel = if (writable) {
-                FileChannel.open(path.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE)
+                openChannel(path, StandardOpenOption.READ, StandardOpenOption.WRITE)
             } else {
-                FileChannel.open(path.toPath(), StandardOpenOption.READ)
+                openChannel(path, StandardOpenOption.READ)
             }
             try {
                 val (prefix, keySection) = readPrefix(channel)
                 val fileKey = unwrapKey(prefix[9].toInt() and 0xff, prefix, keySection, master, privateKey)
-                return Blob(channel, prefix, fileKey, writable)
+                return Blob(channel, prefix, fileKey, writable, if (writable) undo?.let(::UndoFile) else null)
             } catch (error: Throwable) {
                 channel.close()
                 throw error
@@ -377,7 +440,7 @@ public class Blob private constructor(
             val prefix: ByteArray
             val fileKey: ByteArray
             val sealed: ByteArray
-            FileChannel.open(path.toPath(), StandardOpenOption.READ).use { channel ->
+            openChannel(path, StandardOpenOption.READ).use { channel ->
                 val (p, keySection) = readPrefix(channel)
                 prefix = p
                 fileKey = unwrapKey(prefix[9].toInt() and 0xff, prefix, keySection, master, privateKey)
@@ -391,22 +454,108 @@ public class Blob private constructor(
             return Triple(prefix.copyOfRange(10, 26), prefix[9].toInt() and 0xff, BlobMeta.unpack(meta))
         }
 
-        /** Turn a sealed blob (added while locked) into one opened by the master key, in place. */
+        /** A blob's (file id, kind) as its start says, before anything about it is checked. */
+        internal fun readId(path: File): Pair<ByteArray, Int> = openChannel(path, StandardOpenOption.READ).use { channel ->
+            val prefix = readPrefix(channel).first
+            prefix.copyOfRange(PREFIX_SIZE - ID_SIZE, PREFIX_SIZE) to (prefix[9].toInt() and 0xff)
+        }
+
+        /**
+         * Turn a sealed blob (added while locked) into one opened by the master key, in place. The new
+         * header is first written whole after the end of the blob, where it looks like padding, and only
+         * then over the old one; one that was cut off in between is finished here.
+         */
         public fun rewrap(path: File, master: ByteArray, privateKey: ByteArray) {
-            FileChannel.open(path.toPath(), StandardOpenOption.READ, StandardOpenOption.WRITE).use { channel ->
-                val (prefix, keySection) = readPrefix(channel)
-                val kind = prefix[9].toInt() and 0xff
-                if (kind == KIND_MASTER) return
-                val fileKey = unwrapKey(kind, prefix, keySection, master, privateKey)
-                val state = VaultKeys.openSealed(fileKey, readFully(channel, STATE_OFFSET.toLong(), STATE_SIZE), prefix + STATE_LABEL, "")
-                val meta = VaultKeys.openSealed(fileKey, readFully(channel, META_OFFSET.toLong(), META_SIZE), prefix + META_LABEL, "")
-                val newPrefix = prefix.copyOf().also { it[9] = KIND_MASTER.toByte() }
-                val newSection = VaultKeys.seal(master, fileKey, newPrefix).copyOf(KEY_SECTION)
-                writeFully(channel, 0, newPrefix + newSection)
-                writeFully(channel, STATE_OFFSET.toLong(), VaultKeys.seal(fileKey, state, newPrefix + STATE_LABEL))
-                writeFully(channel, META_OFFSET.toLong(), VaultKeys.seal(fileKey, meta, newPrefix + META_LABEL))
+            openChannel(path, StandardOpenOption.READ, StandardOpenOption.WRITE).use { channel ->
+                var length = channel.size()
+                var header = spareHeader(channel, length, master)
+                if (header != null) {
+                    length -= HEADER_SIZE
+                } else {
+                    val (prefix, keySection) = readPrefix(channel)
+                    if (prefix[9].toInt() and 0xff == KIND_MASTER) return
+                    header = masterHeader(channel, prefix, keySection, master, privateKey)
+                    writeFully(channel, length, header)
+                    channel.force(true)
+                }
+                writeFully(channel, 0, header)
+                channel.force(true)
+                channel.truncate(length)
                 channel.force(true)
             }
+        }
+
+        // A sealed blob's whole header as it reads once the master key opens it.
+        private fun masterHeader(channel: FileChannel, prefix: ByteArray, keySection: ByteArray, master: ByteArray, privateKey: ByteArray): ByteArray {
+            val fileKey = unwrapKey(prefix[9].toInt() and 0xff, prefix, keySection, master, privateKey)
+            val state = VaultKeys.openSealed(fileKey, readFully(channel, STATE_OFFSET.toLong(), STATE_SIZE), prefix + STATE_LABEL, "")
+            val meta = VaultKeys.openSealed(fileKey, readFully(channel, META_OFFSET.toLong(), META_SIZE), prefix + META_LABEL, "")
+            val newPrefix = prefix.copyOf().also { it[9] = KIND_MASTER.toByte() }
+            val head = ByteBuffer.allocate(HEADER_SIZE)
+            head.put(newPrefix).put(VaultKeys.seal(master, fileKey, newPrefix)).position(STATE_OFFSET)
+            head.put(VaultKeys.seal(fileKey, state, newPrefix + STATE_LABEL)).position(META_OFFSET)
+            return head.put(VaultKeys.seal(fileKey, meta, newPrefix + META_LABEL)).array()
+        }
+
+        // The whole new header an interrupted rewrap left at the end of the blob.
+        private fun spareHeader(channel: FileChannel, length: Long, master: ByteArray): ByteArray? {
+            if (length < 2L * HEADER_SIZE) return null
+            val header = readFully(channel, length - HEADER_SIZE, HEADER_SIZE)
+            val prefix = prefix(KIND_MASTER, readFully(channel, 0, PREFIX_SIZE).copyOfRange(10, 26))
+            if (!header.copyOf(PREFIX_SIZE).contentEquals(prefix)) return null
+            return try {
+                val fileKey = unwrapKey(KIND_MASTER, prefix, header.copyOfRange(PREFIX_SIZE, STATE_OFFSET), master, null)
+                VaultKeys.openSealed(fileKey, header.copyOfRange(STATE_OFFSET, STATE_OFFSET + STATE_SIZE), prefix + STATE_LABEL, "")
+                VaultKeys.openSealed(fileKey, header.copyOfRange(META_OFFSET, HEADER_SIZE), prefix + META_LABEL, "")
+                header
+            } catch (error: VaultKeyException) {
+                null // cut short itself, so the header at the start is still the old, whole one
+            }
+        }
+
+        /**
+         * Undo a save that was cut off, and delete its undo file. Returns the file's size and version, or
+         * null when there was nothing to undo.
+         */
+        internal fun recover(path: File, undo: File, master: ByteArray): Pair<Long, Long>? {
+            val done = DataInputStream(undo.inputStream().buffered()).use { input ->
+                val head = ByteArray(UndoFile.MAGIC.size + ID_SIZE + STATE_SIZE)
+                val whole = readUpTo(input, head, 0, head.size) == head.size && head.copyOf(UndoFile.MAGIC.size).contentEquals(UndoFile.MAGIC)
+                if (whole && path.isFile) putBack(path, master, head.copyOfRange(8, 24), head.copyOfRange(24, head.size), input) else null
+            }
+            undo.delete()
+            return done
+        }
+
+        private fun putBack(path: File, master: ByteArray, fileId: ByteArray, state: ByteArray, chunks: DataInputStream): Pair<Long, Long>? =
+            openChannel(path, StandardOpenOption.READ, StandardOpenOption.WRITE).use { channel ->
+                val (prefix, keySection) = readPrefix(channel)
+                val fileKey = unwrapKey(prefix[9].toInt() and 0xff, prefix, keySection, master, null)
+                // Cut short itself, before anything was overwritten?
+                val (size, version) = openState(fileKey, prefix, state) ?: return null
+                val now = openState(fileKey, prefix, readFully(channel, STATE_OFFSET.toLong(), STATE_SIZE))
+                if (!prefix.copyOfRange(10, 26).contentEquals(fileId) || now != null && now.second > version) return null
+                val aead = AesGcm(fileKey)
+                while (true) {
+                    val (index, stored) = UndoFile.next(chunks) ?: break
+                    if (index !in 0 until chunkCount(size) || stored.size != storedLength(index, size)) break
+                    try {
+                        aead.open(stored.copyOf(VaultKeys.NONCE_SIZE), stored, chunkAad(fileId, index), VaultKeys.NONCE_SIZE, stored.size - VaultKeys.NONCE_SIZE)
+                    } catch (error: AuthenticationException) {
+                        break // cut short: this chunk and the ones after it weren't overwritten
+                    }
+                    writeFully(channel, HEADER_SIZE + index * STORED_CHUNK, stored)
+                }
+                writeFully(channel, STATE_OFFSET.toLong(), state)
+                channel.force(true)
+                size to version
+            }
+
+        // A state record's size and version; null when it doesn't open.
+        private fun openState(fileKey: ByteArray, prefix: ByteArray, sealed: ByteArray): Pair<Long, Long>? = try {
+            ByteBuffer.wrap(VaultKeys.openSealed(fileKey, sealed, prefix + STATE_LABEL, "")).let { it.long to it.long }
+        } catch (error: VaultKeyException) {
+            null
         }
 
         private fun readPrefix(channel: FileChannel): Pair<ByteArray, ByteArray> {

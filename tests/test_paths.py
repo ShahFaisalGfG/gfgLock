@@ -5,15 +5,21 @@ import sys
 
 import pytest
 
+from gfglock import system
 from gfglock.utils import paths
 
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch, tmp_path):
-    """Each test resolves the data folder anew, with APPDATA inside tmp_path."""
+    """Each test resolves the data folder anew, with the settings and local folders inside tmp_path."""
     monkeypatch.setattr(paths, "_data_dir", paths._UNSET)
     monkeypatch.setattr(paths, "_levels_up", None)
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    if system.ON_WINDOWS:
+        monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    else:
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "appdata"))
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "local"))
 
 
 def _frozen(monkeypatch, exe_dir, onefile: bool):
@@ -28,7 +34,6 @@ class TestUpdatesDir:
     """Downloaded updates stay off the roaming profile, and a portable copy keeps them beside itself."""
 
     def test_installed_app_uses_local_appdata(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
         _frozen(monkeypatch, tmp_path / "Program Files" / "gfgLock", onefile=False)
         assert paths.updates_dir() == os.path.join(str(tmp_path / "local"), "gfgLock", "updates")
 

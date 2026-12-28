@@ -1,4 +1,7 @@
 module GfglockStyle
 # The app's Qt Quick Controls style: Material for every control, except the tooltip drawn here.
+# Basic, which Material builds on, comes first: once Material's library is loaded on Linux, Qt finds
+# Basic's description inside it, and no plugin there.
+import QtQuick.Controls.Basic auto
 import QtQuick.Controls.Material auto
 ToolTip 6.0 ToolTip.qml

@@ -152,17 +152,22 @@ object Storage {
     }
 
     /** Every file under a granted folder, as [Listing.walk] takes them (hidden ones only when [showHidden]). */
-    fun walkTree(resolver: ContentResolver, folder: Uri, showHidden: Boolean, encrypted: Boolean = false): List<Item> {
-        val files = ArrayList<Item>()
-        val queue = ArrayDeque(listOf(folder))
+    fun walkTree(resolver: ContentResolver, folder: Uri, showHidden: Boolean, encrypted: Boolean = false): List<Item> =
+        walkFolders(resolver, folder, showHidden, encrypted).map { it.second }
+
+    /** [walkTree] with the path of each file's folder inside [folder] ("" for its own files). */
+    fun walkFolders(resolver: ContentResolver, folder: Uri, showHidden: Boolean, encrypted: Boolean = false): List<Pair<String, Item>> {
+        val files = ArrayList<Pair<String, Item>>()
+        val queue = ArrayDeque(listOf("" to folder))
         while (queue.isNotEmpty()) {
-            val inside = children(resolver, queue.removeFirst()).orEmpty()
-            if (inside.any { it.name == VaultHeader.VAULT_FILE }) continue
+            val (path, place) = queue.removeFirst()
+            val inside = children(resolver, place).orEmpty()
+            if (inside.any { it.name in VaultHeader.NAMES }) continue
             for (item in inside.sortedBy { it.name }) {
                 if (item.hidden && !showHidden) continue
                 when {
-                    item.isDir -> queue.add(item.id.toUri())
-                    Listing.takes(item.name, encrypted) -> files.add(item)
+                    item.isDir -> queue.add((if (path.isEmpty()) item.name else "$path/${item.name}") to item.id.toUri())
+                    Listing.takes(item.name, encrypted) -> files.add(path to item)
                 }
             }
         }

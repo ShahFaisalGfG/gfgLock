@@ -16,7 +16,7 @@ object VaultFolders {
     /** Where a copy is made before it is checked; a leading dot keeps [find] from taking it for a vault. */
     private const val MOVING = ".gfglock-moving"
     private const val SPACE_MARGIN = 16L * 1024 * 1024
-    private val PARTS = setOf("data", "inbox")
+    private val PARTS = setOf("data", "inbox", "undo")
     private val FILES = listOf(VaultHeader.VAULT_FILE, "index.gfgvi")
 
     /** The first free "Vault N" in [location]. A locked vault's name is sealed, so its folder doesn't say it either. */
@@ -30,6 +30,9 @@ object VaultFolders {
             location.listFiles().orEmpty().filter { !it.name.startsWith(".") && Vault.isVault(it) }.sortedBy { it.name }
         }
 
+    /** Whether [file] is in a vault's folder, so one of its own encrypted files. */
+    fun holds(file: File): Boolean = generateSequence(file.absoluteFile.parentFile) { it.parentFile }.any(Vault::isVault)
+
     /**
      * Delete a vault's own files, and its folder when nothing else is in it (the user may keep other
      * files beside a vault they added). The header goes last, so an interrupted delete still shows
@@ -38,7 +41,7 @@ object VaultFolders {
     fun delete(folder: File): Boolean {
         PARTS.forEach { File(folder, it).deleteRecursively() }
         val files = folder.listFiles().orEmpty().filter { file -> file.isFile && FILES.any { file.name.startsWith(it) } }
-        files.sortedBy { it.name == VaultHeader.VAULT_FILE }.forEach { it.delete() }
+        files.sortedBy { it.name in VaultHeader.NAMES }.forEach { it.delete() }
         if (folder.list()?.isEmpty() == true) folder.delete()
         return !Vault.isVault(folder) && PARTS.none { File(folder, it).exists() }
     }

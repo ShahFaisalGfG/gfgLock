@@ -131,6 +131,7 @@ class TestDownload:
 
 
 class TestLockedVerification:
+    @pytest.mark.skipif(sys.platform != "win32", reason="Linux locks no file that is open")
     def test_matching_files_stay_locked_against_changes(self, tmp_path):
         path = tmp_path / "setup.exe"
         path.write_bytes(BODY)
@@ -146,6 +147,7 @@ class TestLockedVerification:
                 lock.close()
         os.replace(path, tmp_path / "moved.exe")  # free again once unlocked
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Linux locks no file that is open")
     def test_allow_rename_lets_the_swap_move_it(self, tmp_path):
         path = tmp_path / "app.exe.new"
         path.write_bytes(BODY)
@@ -180,9 +182,9 @@ class TestInstall:
 
     def test_installer_starts_through_the_shell(self, monkeypatch):
         calls = []
-        monkeypatch.setattr(install.os, "startfile", lambda *args: calls.append(args), raising=False)
+        monkeypatch.setattr(install, "run_installer", lambda *args: calls.append(args))
         install.launch_installer("setup.exe", "/VERYSILENT")
-        assert calls == [("setup.exe", "open", "/VERYSILENT")]
+        assert calls == [("setup.exe", "/VERYSILENT")]
 
     def test_declined_administrator_prompt_is_reported(self, monkeypatch):
         def declined(*args):
@@ -190,7 +192,7 @@ class TestInstall:
             error.winerror = 1223  # type: ignore[attr-defined]
             raise error
 
-        monkeypatch.setattr(install.os, "startfile", declined, raising=False)
+        monkeypatch.setattr(install, "run_installer", declined)
         with pytest.raises(install.InstallError, match="declined"):
             install.launch_installer("setup.exe", "")
 

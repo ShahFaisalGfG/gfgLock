@@ -18,6 +18,15 @@ class FileNamesTest {
     }
 
     @Test
+    fun `a name the phone can't have is restored cleaned`() {
+        for (case in list(vectors, "restored_name")) {
+            val name = FileNames.restoredName(hex(case["raw"]))
+            assertEquals(case["name"], name, case["raw"] as String)
+            assertEquals(name, FileNames.safeOriginalName(name.encodeToByteArray()))
+        }
+    }
+
+    @Test
     fun `names split like os_path_splitext`() {
         for (case in list(vectors, "splitext")) {
             assertEquals(case["stem"] to case["ext"], FileNames.splitExtension(case["name"] as String), case["name"] as String)

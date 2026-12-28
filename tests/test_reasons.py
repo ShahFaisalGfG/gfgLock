@@ -1,6 +1,7 @@
 """Plain words for what happened to a file (core/reasons.py) and the password rules (core/passwords.py)."""
 
 import errno
+import sys
 
 import pytest
 
@@ -28,12 +29,13 @@ class TestCategories:
 
     @pytest.mark.parametrize("error,category", [
         (PermissionError(errno.EACCES, "Access is denied", None, 5), reasons.ACCESS_DENIED),
-        (OSError(errno.EACCES, "The process cannot access the file", None, 32), reasons.IN_USE),
+        pytest.param(OSError(errno.EACCES, "The process cannot access the file", None, 32), reasons.IN_USE,
+                     marks=pytest.mark.skipif(sys.platform != "win32", reason="Linux locks no file that is open")),
         (OSError(errno.ENOSPC, "There is not enough space on the disk", None, 112), reasons.DISK_FULL),
         (FileNotFoundError(errno.ENOENT, "The system cannot find the file specified"), reasons.NOT_FOUND),
         (OSError(errno.EIO, "A device attached to the system is not functioning"), reasons.IO_ERROR),
     ])
-    def test_windows_errors(self, error, category):
+    def test_system_errors(self, error, category):
         assert reasons.categorize(error) == category
 
     def test_every_category_has_words_without_raw_text(self):

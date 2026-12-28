@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import sys
 from ctypes import wintypes
 
 import pytest
@@ -91,6 +92,7 @@ class TestDescribe:
             file_ops.describe_file(_write(tmp_path / "a.txt", b"x"))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Linux deletes a file that is open")
 class TestRemovable:
     def test_a_file_open_in_another_program_is_found_before_any_work(self, backend, tmp_path, keys):
         """Word and many players open files without letting others delete them; that used to be found

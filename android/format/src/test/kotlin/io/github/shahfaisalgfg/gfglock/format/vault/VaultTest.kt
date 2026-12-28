@@ -5,6 +5,7 @@ import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 import io.github.shahfaisalgfg.gfglock.format.KdfParams
 import io.github.shahfaisalgfg.gfglock.format.Vectors
 import io.github.shahfaisalgfg.gfglock.format.Vectors.list
+import io.github.shahfaisalgfg.gfglock.format.hexToBytes
 import io.github.shahfaisalgfg.gfglock.format.sha256
 import io.github.shahfaisalgfg.gfglock.format.toHex
 import java.io.ByteArrayInputStream
@@ -15,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.io.TempDir
 
@@ -33,6 +35,21 @@ class VaultTest {
         ""
     } catch (error: GfgLockException) {
         error.message ?: ""
+    }
+
+    @Test
+    fun `a waiting file with the id of a file in the vault never takes its place`() {
+        val case = list(vectors, "vaults").first { (it["folder"] as String).endsWith("/hostile") }
+        val folder = copy(case)
+        val id = list(case["expected"] as Map<*, *>, "entries").first { it["path"] == "Downloads" }["file_id"] as String
+        val lost = Blob.blobPath(folder, hexToBytes(id))
+        assertTrue(lost.delete()) // also not when the one in the vault is gone
+        for (time in 1..2) {
+            Vault.open(folder).unlock(case["password"] as String, argon2).use { opened ->
+                assertFalse(opened.absorbInbox().any { it.fileId == id })
+                assertFalse(lost.exists())
+            }
+        }
     }
 
     @Test
@@ -64,7 +81,9 @@ class VaultTest {
                     }
                 }
             }
-            assertEquals(expected["recovered_name"], Vault.open(copy(case, "recovered-${expected["vault_id"]}")).recover(case["recovery_key"] as String).name)
+            Vault.open(copy(case, "recovered-${expected["vault_id"]}")).recover(case["recovery_key"] as String).use {
+                assertEquals(expected["recovered_name"], it.name)
+            }
         }
     }
 
@@ -73,6 +92,7 @@ class VaultTest {
         val sealed = list(vectors, "vaults").first { (it["folder"] as String).endsWith("sealed") }
         for ((i, case) in list(vectors, "headers").withIndex()) {
             val folder = copy(sealed, "header-$i")
+            File(folder, VaultHeader.HEADER_COPY).delete() // it would stand in for a damaged header
             File(folder, VaultHeader.VAULT_FILE).writeBytes(Vectors.bytes(case["file"] as String))
             assertEquals(case["load_error"], message { Vault.open(folder) }, case["file"] as String)
             if (case["load_error"] == "") {
@@ -81,6 +101,29 @@ class VaultTest {
                 assertEquals(case["unlock_error"], message { Vault(folder, header).unlock(sealed["password"] as String, argon2).close() },
                     case["file"] as String)
             }
+        }
+    }
+
+    @Test
+    fun `a vault that locks while a file is added keeps nothing of it, and takes nothing more`() {
+        val folder = temp.resolve("locking").toFile()
+        val opened = Vault.create(folder, "Locking", "pw", argon2, KdfParams(64, 1, 1)).first
+        opened.addFile(ByteArrayInputStream(byteArrayOf(1)), "first.bin", 1, 1)
+        val halfway = object : ByteArrayInputStream(ByteArray(1000)) {
+            override fun read(target: ByteArray, offset: Int, length: Int): Int = super.read(target, offset, length).also { opened.close() }
+        }
+        assertEquals("the vault is locked", message { opened.addFile(halfway, "second.bin", 1, 1) })
+        val header = File(folder, "vault.gfgv").readBytes()
+        for (use in listOf<() -> Unit>(
+            { opened.addFile(ByteArrayInputStream(byteArrayOf(1)), "third.bin", 1, 1) }, { opened.createFile("new.txt") }, { opened.masterKey },
+            { opened.setTakesLockedFiles(true) }, { opened.newRecoveryKey() }, { opened.changePassword("new", argon2, KdfParams(64, 1, 1)) },
+            { opened.repair() }, { opened.remove("first.bin") }, { opened.rename("first.bin", "x.bin") }, { opened.openFile("first.bin") },
+        )) assertEquals("the vault is locked", message(use))
+        assertContentEquals(header, File(folder, "vault.gfgv").readBytes())
+        assertEquals(1, File(folder, "data").walkTopDown().count { it.isFile })
+        Vault.open(folder).unlock("pw", argon2).use { again ->
+            assertEquals(listOf("first.bin"), again.index.files().map { it.path })
+            again.openFile("first.bin").close()
         }
     }
 
@@ -105,6 +148,11 @@ class VaultTest {
         assertEquals("the vault's header was changed outside gfgLock", message { Vault.open(folder).unlockWithMasterKey(ByteArray(32)) })
 
         val locked = Vault.open(folder)
+        // Whether it is the owner's password or key, without unlocking.
+        locked.checkMasterKey(master)
+        assertEquals("the vault's header was changed outside gfgLock", message { locked.checkMasterKey(ByteArray(32)) })
+        assertEquals("the vault's key is damaged", message { locked.checkMasterKey(ByteArray(5)) })
+        assertTrue(locked.checkPassword("pw", argon2) && !locked.checkPassword("not it", argon2))
         locked.addLocked(ByteArrayInputStream(byteArrayOf(1, 2, 3)), "x.txt", 7, 8, pinned = fingerprint)
         assertEquals(1, locked.pendingInbox())
         assertEquals("this vault's key changed since it was linked; unlock it in gfgLock to check it",

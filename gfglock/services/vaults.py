@@ -1,35 +1,40 @@
 # vaults.py - the vaults gfgLock has open: unlocking, the drive or copies, auto-lock, and locking
 #
-# One VaultService lives as long as the app. It keeps each unlocked vault with the way it opened (a
-# drive through WinFsp, or temporary copies), checks every few seconds how long each has gone
+# One VaultService lives as long as the app. It keeps each unlocked vault with the way it opened (through
+# WinFsp, as a drive or in a private folder, or else with temporary copies), checks every few seconds how long each has gone
 # without being used, warns before its auto-lock, and locks it when its time is up. Windows
 # locking, sleeping, or signing out locks every vault at once (lock_on_session in Preferences), and
 # so does quitting gfgLock. Unlocking runs Argon2id, which takes a moment, so it runs off the UI
-# thread; everything else is quick and runs where it is called.
+# thread; everything else is quick and runs where it is called. Adding and saving files run on a thread
+# of the Vaults tab, which holds OpenVault.work; locking stops it and waits for it.
 
 from __future__ import annotations
 
-import ctypes
-import sys
 import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from gfglock.config.defaults import VaultDefaults
 from gfglock.core import locks
-from gfglock.core.vault.copies import CopiesSession
+from gfglock.core.vault.copies import CopiesSession, default_open_root, wipe_after_crash
 from gfglock.core.vault.registry import KnownVault, VaultList
 from gfglock.core.vault.vault import UnlockedVault, Vault, VaultError
 from gfglock.services import vault_drive
-from gfglock.utils.logging import write_log
+from gfglock.services.vault_access import Programs
+from gfglock.system import Mark
+from gfglock.system.desktop import SessionWatcher
+from gfglock.utils.logging import reason, write_log
 from gfglock.utils.settings import load_settings
 
 TICK_MS = 5000
 # Seconds before an auto-lock that the warning shows; one minute when the period itself is short.
 WARN_SECONDS = 120
+# How long locking waits for the file being added or saved to stop. After that the vault locks anyway, and
+# takes no change from it any more (VaultIndex.close).
+STOP_SECONDS = 10
 SHORT_WARN_SECONDS = 60
 
 
@@ -39,18 +44,25 @@ class OpenVault:
 
     known: KnownVault
     vault: UnlockedVault
-    mode: str  # "drive" or "copies"
+    mode: str  # "drive" (open to every program), "folder" (one closed to other programs), or "copies" (without WinFsp or FUSE)
     drive: vault_drive.VaultDrive | None = None
     copies: CopiesSession | None = None
     minutes: int = VaultDefaults.AUTO_LOCK_MINUTES
+    # When it was unlocked, or last used through the app itself (touch).
     opened_at: float = field(default_factory=time.monotonic)
     # When the vault locks (monotonic seconds). Use moves it to at least one full period away;
-    # Keep open adds one period to what is left. 0 until the first refresh().
+    # extend() adds one period to what is left. 0 until the first refresh().
     deadline: float = 0.0
     warned: bool = False
     locking: bool = False  # waiting for files to close before locking
     # The named mutex that tells the command line (and other gfgLock copies) this vault is open.
-    mark: int = 0
+    mark: Mark | None = None
+    # Held while files are added, saved out, or deleted; `closing` tells that work to stop.
+    work: threading.Lock = field(default_factory=threading.Lock)
+    closing: threading.Event = field(default_factory=threading.Event)
+    # The programs it was unlocked for (`gfglock vault unlock --share-with`), and whether anyone else wants it open.
+    programs: Programs = field(default_factory=Programs)
+    kept: bool = False
 
     @property
     def last_activity(self) -> float:
@@ -68,8 +80,12 @@ class OpenVault:
         if self.minutes > 0:
             self.deadline = max(self.deadline, self.last_activity + self.period)
 
+    def touch(self) -> None:
+        """Someone is using the vault through the app itself (adding or saving files)."""
+        self.opened_at = time.monotonic()
+
     def extend(self, now: float) -> None:
-        """Keep open: one more period on top of the time left."""
+        """One more period on top of the time left."""
         self.refresh()
         if self.minutes > 0:
             self.deadline = max(self.deadline, now) + self.period
@@ -80,6 +96,13 @@ class OpenVault:
             return None
         self.refresh()
         return self.deadline - now
+
+    def set_rights(self) -> None:
+        """Let the programs its files are opened in change them, or only read them, as its setting says."""
+        if self.drive is not None and self.drive.access is not None:
+            self.drive.access.changes = self.known.app_changes
+        if self.copies is not None:
+            self.copies.read_only = not self.known.app_changes
 
     def open_files(self) -> int:
         if self.drive is not None:
@@ -104,6 +127,10 @@ class VaultService(QObject):
         super().__init__(parent)
         self.vault_list = vault_list or VaultList()
         self._open_root = open_root  # where temporary copies go (None: %LOCALAPPDATA%\gfgLock\Open)
+        # Where a vault that doesn't show as a drive is served, in a folder named by its id that shows other
+        # programs only what they were given (vault_access.py). Never inside
+        # the copies' folder, which is wiped.
+        self._mount_root = (open_root or default_open_root()).parent / "Mounts"
         self._open: dict[str, OpenVault] = {}
         # Copies sessions of locked vaults whose copies a program still held open; retried each tick.
         self._leftovers: list[CopiesSession] = []
@@ -111,8 +138,17 @@ class VaultService(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self.tick)
-        self._session = _SessionWatcher(self.lock_all_for_session)
+        self._session = SessionWatcher(self.lock_all_for_session)
         self._unlocked_done.connect(self._on_unlocked)
+        threading.Thread(target=self._wipe_left_copies, name="wipe-copies", daemon=True).start()
+
+    def _wipe_left_copies(self) -> None:
+        """Copies a crash left on the disk don't wait for their vault's next unlock."""
+        try:
+            wipe_after_crash(self._open_root or default_open_root(),
+                             lambda vault_id: vault_id in self._busy or vault_id in self._open or _held(vault_id))
+        except OSError as error:
+            write_log(f"Wiping left temporary copies failed: {reason(error)}", "critical")
 
     # ── State ─────────────────────────────────────────────────────────
 
@@ -131,11 +167,13 @@ class VaultService(QObject):
     def open_vaults(self) -> list[OpenVault]:
         return list(self._open.values())
 
+    @property
+    def idle(self) -> bool:
+        """Nothing is open, being unlocked, or waiting to be wiped."""
+        return not (self._open or self._busy or self._leftovers)
+
     def _settings(self) -> dict:
         return load_settings().get("vaults", {})
-
-    def mode_for(self, known: KnownVault) -> str:
-        return known.open_mode or self._settings().get("open_mode", VaultDefaults.OPEN_MODE)
 
     def minutes_for(self, known: KnownVault) -> int:
         if known.auto_lock_minutes >= 0:
@@ -152,6 +190,9 @@ class VaultService(QObject):
             return
         if vault_id in self._open or vault_id in self._busy:
             return
+        if _held(vault_id):
+            self.unlockFailed.emit(vault_id, "The vault is open in another gfgLock. Lock it there first.")
+            return
         self._busy.add(vault_id)
         self.changed.emit()
 
@@ -163,7 +204,7 @@ class VaultService(QObject):
                 self._unlocked_done.emit(None, known, _sentence(str(error)))
                 return
             except OSError as error:
-                write_log(f"Unlocking vault {known.name} failed: {error}", "critical")
+                write_log(f"Unlocking vault {known.short_id} failed: {reason(error)}", "critical")
                 self._unlocked_done.emit(None, known, "The vault's folder couldn't be read. Check that its drive "
                                                       "is connected.")
                 return
@@ -177,24 +218,32 @@ class VaultService(QObject):
         self._on_unlocked(self._open_vault(known, vault), known, "")
 
     def _open_vault(self, known: KnownVault, vault: UnlockedVault) -> OpenVault:
-        """Check the vault against what this PC saw of it, absorb the inbox, and open the drive or the
-        copies; runs on the unlocking thread."""
+        """Check the vault against what this PC saw of it, absorb the inbox, and serve its files; runs on
+        the unlocking thread."""
         known = self._check_copy(known, vault)
         added = vault.absorb_inbox()
-        mode = self.mode_for(known)
-        opened = OpenVault(known, vault, mode, minutes=self.minutes_for(known))
-        if mode == "drive":
-            try:
-                letter = self._settings().get("drive_letter", VaultDefaults.DRIVE_LETTER)
-                opened.drive = vault_drive.mount(vault, letter)
-            except vault_drive.DriveError as error:
-                write_log(f"Vault {known.name} couldn't open as a drive: {error}", "critical")
-                opened.mode = "copies"  # still usable; the notice says why
-                self.notice.emit(_drive_fallback(str(error)))
+        opened = OpenVault(known, vault, "drive" if known.show_drive else "folder", minutes=self.minutes_for(known))
+        try:
+            if known.show_drive:
+                opened.drive = vault_drive.mount(vault, self._settings().get("drive_letter", VaultDefaults.DRIVE_LETTER))
+            else:
+                opened.drive = vault_drive.mount_folder(vault, self._mount_root / known.vault_id)
+        except vault_drive.DriveError as error:
+            opened.mode = "copies"  # still usable; the notice says why
+            if vault_drive.can_mount():
+                write_log(f"Vault {known.short_id} opened with temporary copies: {reason(error)}", "critical")
+                self.notice.emit("The vault opened with temporary copies. See the log for details.")
+            elif known.show_drive:
+                self.notice.emit(f"Showing the vault as a drive needs {vault_drive.NEEDS}. {vault_drive.HOW_TO_INSTALL}")
+        copies = CopiesSession(vault, self._open_root)
         if opened.mode == "copies":
-            copies = CopiesSession(vault, self._open_root)
             copies.sync()  # copies a crash left behind go back into the vault first
             opened.copies = copies
+        elif copies.folder.exists():  # the same, from before the vault could be mounted
+            if copies.close():
+                self._leftovers.append(copies)
+            self._tell_unsaved(known.name, copies)
+        opened.set_rights()
         if added:
             self.notice.emit(f"{len(added)} file{'s' if len(added) != 1 else ''} added while {known.name} was "
                              "locked joined the vault.")
@@ -217,7 +266,7 @@ class VaultService(QObject):
             return self.vault_list.update(known.vault_id, name=vault.name,
                                           generation=max(known.generation, vault.index.generation))
         except (OSError, VaultError) as error:
-            write_log(f"The list of vaults couldn't be updated: {error}", "critical")
+            write_log(f"The list of vaults couldn't be updated: {reason(error)}", "critical")
             return known
 
     def _on_unlocked(self, opened: OpenVault | None, known: KnownVault, message: str) -> None:
@@ -225,7 +274,7 @@ class VaultService(QObject):
         if opened is None:
             self.unlockFailed.emit(known.vault_id, message)
         else:
-            opened.mark = locks.hold_vault(known.vault_id) if sys.platform == "win32" else 0
+            opened.mark = locks.hold_vault(known.vault_id)
             self._open[known.vault_id] = opened
             self._session.start()
             self._timer.start()
@@ -251,6 +300,9 @@ class VaultService(QObject):
     def _close(self, opened: OpenVault) -> None:
         vault_id = opened.known.vault_id
         self._open.pop(vault_id, None)
+        opened.closing.set()
+        if opened.work.acquire(timeout=STOP_SECONDS):
+            opened.work.release()
         try:
             if opened.drive is not None:
                 opened.drive.unmount()
@@ -261,13 +313,43 @@ class VaultService(QObject):
                     self.notice.emit(f"{opened.known.name} is locked. {len(still)} temporary "
                                      f"cop{'ies' if len(still) != 1 else 'y'} still open in another program "
                                      "will be wiped once it is closed.")
+                self._tell_unsaved(opened.known.name, opened.copies)
+        except (OSError, VaultError) as error:
+            write_log(f"Locking vault {opened.known.short_id} hit a problem: {reason(error)}", "critical")
+        try:
             opened.vault.close()
             self.vault_list.update(vault_id, generation=opened.vault.index.generation)
         except (OSError, VaultError) as error:
-            write_log(f"Locking vault {opened.known.name} hit a problem: {error}", "critical")
+            write_log(f"The list of files of vault {opened.known.short_id} couldn't be saved: {reason(error)}", "critical")
         finally:
+            opened.programs.release()
             locks.release_vault(opened.mark)
         self.locked.emit(vault_id)
+        self.changed.emit()
+
+    def _tell_unsaved(self, name: str, copies: CopiesSession) -> None:
+        if copies.unsaved:
+            write_log(f"{len(copies.unsaved)} changed copies couldn't be saved into a vault", "critical")
+            self.notice.emit(f"Changes to {copies.unsaved[0].rsplit('/', 1)[-1] if len(copies.unsaved) == 1 else 'some files'} "
+                             f"couldn't be saved into {name}. gfgLock keeps them and tries again at the next unlock.")
+
+    def lock_abandoned(self) -> None:
+        """Lock the vaults that were unlocked only for programs that have ended since."""
+        for opened in list(self._open.values()):
+            if not opened.kept and not opened.locking and opened.programs.all_ended():
+                self.lock(opened.known.vault_id)
+
+    def reread(self) -> None:
+        """Take the open vaults' choices from the list again, after one changed there."""
+        listed = {known.vault_id: known for known in self.known()}
+        for opened in self._open.values():
+            opened.known = listed.get(opened.known.vault_id, opened.known)
+            opened.set_rights()
+            minutes = self.minutes_for(opened.known)
+            if minutes != opened.minutes:
+                opened.minutes = minutes
+                opened.deadline = 0.0  # the new period counts from the last use
+                opened.warned = False
         self.changed.emit()
 
     def lock_all(self, force: bool = True) -> None:
@@ -275,12 +357,12 @@ class VaultService(QObject):
             self.lock(opened.known.vault_id, force)
 
     def lock_all_for_session(self) -> None:
-        """Windows locked, slept, or signed out."""
+        """The screen locked, the PC slept, or the user signed out."""
         if self._open and self._settings().get("lock_on_session", VaultDefaults.LOCK_ON_SESSION):
             self.lock_all(force=True)
 
     def extend(self, vault_id: str) -> None:
-        """Keep open: add one period to the time the vault has left (this time only; the setting stays)."""
+        """Add one period to the time the vault has left (this time only; the setting stays)."""
         opened = self._open.get(vault_id)
         if opened is not None:
             opened.extend(time.monotonic())
@@ -324,7 +406,7 @@ class VaultService(QObject):
         try:
             added = opened.vault.absorb_inbox()
         except (OSError, VaultError) as error:
-            write_log(f"Adding new files to vault {opened.known.name} failed: {error}", "critical")
+            write_log(f"Adding new files to vault {opened.known.short_id} failed: {reason(error)}", "critical")
             return
         if added:
             names = added[0].name if len(added) == 1 else f"{len(added)} files"
@@ -333,78 +415,15 @@ class VaultService(QObject):
     def shutdown(self) -> None:
         """Lock everything (gfgLock is quitting)."""
         self.lock_all(force=True)
+        self._timer.stop()
         self._session.stop()
+
+
+def _held(vault_id: str) -> bool:
+    """True while another gfgLock has the vault open."""
+    return locks.vault_held(vault_id)
 
 
 def _sentence(text: str) -> str:
     text = text.strip()
     return (text[:1].upper() + text[1:]).rstrip(".") + "." if text else text
-
-
-def _drive_fallback(reason: str) -> str:
-    if "isn't installed" in reason:
-        return "The vault opened with temporary copies: opening it as a drive needs WinFsp. Install it from Preferences > Vaults."
-    return "The vault opened with temporary copies because the drive couldn't be added. See the log for details."
-
-
-# ── Windows session events ─────────────────────────────────────────────
-
-_WM_WTSSESSION_CHANGE = 0x02B1
-_WM_POWERBROADCAST = 0x0218
-_WTS_SESSION_LOGOFF = 0x6
-_WTS_SESSION_LOCK = 0x7
-_PBT_APMSUSPEND = 0x4
-
-
-class _MSG(ctypes.Structure):
-    _fields_ = [("hwnd", ctypes.c_void_p), ("message", ctypes.c_uint), ("wParam", ctypes.c_size_t),
-                ("lParam", ctypes.c_ssize_t), ("time", ctypes.c_uint32), ("pt_x", ctypes.c_long),
-                ("pt_y", ctypes.c_long)]
-
-
-class _SessionWatcher(QAbstractNativeEventFilter):
-    """Calls back when Windows locks, signs out, or goes to sleep (while any vault is open)."""
-
-    def __init__(self, on_event) -> None:
-        super().__init__()
-        self._on_event = on_event
-        self._window = None
-        self._installed = False
-
-    def start(self) -> None:
-        if self._installed or sys.platform != "win32":
-            return
-        from PySide6.QtGui import QWindow  # the GUI module, only once a vault is open
-
-        self._window = QWindow()  # never shown; it receives the session messages
-        self._window.create()
-        try:
-            ctypes.WinDLL("wtsapi32").WTSRegisterSessionNotification(ctypes.c_void_p(int(self._window.winId())), 0)
-        except OSError as error:
-            write_log(f"Watching for Windows locking failed: {error}", "critical")
-        app = QCoreApplication.instance()
-        if app is not None:
-            app.installNativeEventFilter(self)
-        self._installed = True
-
-    def stop(self) -> None:
-        if not self._installed:
-            return
-        app = QCoreApplication.instance()
-        if app is not None:
-            app.removeNativeEventFilter(self)
-        if self._window is not None:
-            try:
-                ctypes.WinDLL("wtsapi32").WTSUnRegisterSessionNotification(ctypes.c_void_p(int(self._window.winId())))
-            except OSError:
-                pass
-        self._installed = False
-
-    def nativeEventFilter(self, event_type, message):  # noqa: N802 - Qt's name
-        if event_type != b"windows_generic_MSG" and event_type != "windows_generic_MSG":
-            return False, 0
-        msg = _MSG.from_address(int(message))
-        if (msg.message == _WM_WTSSESSION_CHANGE and msg.wParam in (_WTS_SESSION_LOCK, _WTS_SESSION_LOGOFF)) or \
-                (msg.message == _WM_POWERBROADCAST and msg.wParam == _PBT_APMSUSPEND):
-            QTimer.singleShot(0, self._on_event)
-        return False, 0

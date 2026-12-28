@@ -14,4 +14,4 @@ add_library(gfgargon2 SHARED
 target_include_directories(gfgargon2 PRIVATE phc-argon2/include phc-argon2/src)
 target_compile_options(gfgargon2 PRIVATE -O3 -fvisibility=hidden)
 # 16 KB pages (Android 15+ devices may use them).
-target_link_options(gfgargon2 PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(gfgargon2 PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")

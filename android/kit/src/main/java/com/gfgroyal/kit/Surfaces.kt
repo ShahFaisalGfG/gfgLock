@@ -24,8 +24,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -50,12 +54,15 @@ import kotlin.math.sin
 
 /** Once around the aurora's loop. */
 private const val DRIFT_MILLIS = 20_000f
+/** How long it drifts after a touch, and how gently it starts and rests. */
+private const val AWAKE_MILLIS = 4_000L
+private const val EASE_MILLIS = 700f
 
 /**
  * The screen's background: the theme's surface with two or three soft blobs of the brand hues that
- * drift on a 20-second loop. They are plain radial gradients, so every phone draws them; with motion
- * off they hold still. So they do for as long as [still] says: each step draws the whole window again,
- * and a web page or a video over them costs the battery most.
+ * drift on a 20-second loop for a few seconds after a touch, then rest, as each step draws the whole
+ * window again and would wear the battery on a screen nobody touches. They are plain radial gradients, so every phone draws them; with motion
+ * off they hold still. So they do for as long as [still] says, as over a web page or a video.
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, still: Boolean = false, content: @Composable BoxScope.() -> Unit) {
@@ -63,17 +70,25 @@ fun AuroraBackground(modifier: Modifier = Modifier, still: Boolean = false, cont
     val surface = MaterialTheme.colorScheme.background
     val strength = if (colors.dark) 0.34f else 0.20f
     var phase by remember { mutableFloatStateOf(0.15f) }
-    if (GfgTheme.effects.motion && !still) {
-        LaunchedEffect(Unit) {
-            var last = withInfiniteAnimationFrameMillis { it }
-            while (true) withInfiniteAnimationFrameMillis { now ->
-                phase = (phase + (now - last) / DRIFT_MILLIS) % 1f
-                last = now
-            }
+    val drifts = GfgTheme.effects.motion && !still
+    var touches by remember { mutableIntStateOf(0) }
+    val speed = remember { floatArrayOf(0f) }
+    if (drifts) {
+        LaunchedEffect(touches) {
+            val start = withInfiniteAnimationFrameMillis { it }
+            var last = start
+            do {
+                withInfiniteAnimationFrameMillis { now ->
+                    val target = if (now - start < AWAKE_MILLIS) 1f else 0f
+                    speed[0] += (target - speed[0]) * ((now - last) / EASE_MILLIS).coerceAtMost(1f)
+                    phase = (phase + speed[0] * (now - last) / DRIFT_MILLIS) % 1f
+                    last = now
+                }
+            } while (last - start < AWAKE_MILLIS || speed[0] > 0.01f)
         }
     }
     Box(
-        modifier.drawBehind {
+        modifier.then(if (drifts) Modifier.onTouch { touches++ } else Modifier).drawBehind {
             drawRect(surface)
             val turn = phase * 2 * PI.toFloat()
             fun blob(color: Color, cx: Float, cy: Float, radius: Float) = drawCircle(
@@ -89,6 +104,13 @@ fun AuroraBackground(modifier: Modifier = Modifier, still: Boolean = false, cont
         },
         content = content,
     )
+}
+
+/** Calls [touched] as a finger comes down anywhere in it, which the content still gets. */
+private fun Modifier.onTouch(touched: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) touched()
+    }
 }
 
 /** Marks the content glass blurs (the screen behind the bars): put it on the scrolling content. */
@@ -133,7 +155,7 @@ fun GlassSurface(
 /**
  * A list card: a solid brand-tinted surface with a 1 dp hairline and 24 dp corners. Lists stay solid, never
  * blurred. A card with [onClick] ripples and shrinks a little under the finger; TalkBack reads
- * [onClickLabel] ("Open <title>"); [onLongClick] opens the card's menu.
+ * [onClickLabel] ("Open <title>") and [onLongClickLabel]; [onLongClick] opens the card's menu, or picks the card.
  */
 @Composable
 fun TintedCard(
@@ -141,6 +163,7 @@ fun TintedCard(
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String = "More options",
     shape: Shape = GfgShapes.card,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
@@ -156,7 +179,7 @@ fun TintedCard(
             interactionSource = interaction,
             indication = ripple(),
             onClickLabel = onClickLabel,
-            onLongClickLabel = if (onLongClick != null) "More options" else null,
+            onLongClickLabel = if (onLongClick != null) onLongClickLabel else null,
             onLongClick = onLongClick?.let { menu -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu() } },
             onClick = { onClick?.invoke() },
         )

@@ -1,5 +1,6 @@
-// VaultDocumentsProvider.kt - each unlocked vault as a place in the Files app and every app's file
-// picker, the phone's counterpart of the desktop's vault drive.
+// VaultDocumentsProvider.kt - an unlocked vault as a place in the Files app and every app's file
+// picker (when its Show in the Files app is on), the phone's counterpart of the desktop's vault drive,
+// and the way its files open in other apps.
 //
 // A file opened through it is a proxy file descriptor: each read decrypts only the 64 KiB chunks it
 // touches, in memory, and each write encrypts them, so nothing decrypted is written to storage.
@@ -9,10 +10,12 @@ package io.github.shahfaisalgfg.gfglock.vaults
 
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.os.Binder
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
@@ -45,9 +48,22 @@ class VaultDocumentsProvider : DocumentsProvider() {
 
     override fun onCreate(): Boolean = true
 
+    /**
+     * Refuse an app that was given one file and wants to do more than its vault allows: rename, delete, or make
+     * files ([whole]), or save the file while the vault doesn't let apps change files. gfgLock itself may do
+     * anything, and so may the apps of a vault that shows in the Files app.
+     */
+    private fun checkMayChange(documentId: String, whole: Boolean) {
+        if (Binder.getCallingUid() == Process.myUid()) return
+        val info = store.info(documentId.substringBefore(':'))
+        if (info?.inFilesApp == true || (!whole && info?.appChanges == true)) return
+        throw SecurityException("this vault's files are read-only in other apps")
+    }
+
     override fun queryRoots(projection: Array<out String>?): Cursor {
         val cursor = MatrixCursor(projection ?: ROOT_COLUMNS)
         for ((id, open) in store.openVaults()) {
+            if (!shows(id)) continue
             cursor.newRow().apply {
                 add(Root.COLUMN_ROOT_ID, id)
                 add(Root.COLUMN_DOCUMENT_ID, "$id:")
@@ -60,6 +76,9 @@ class VaultDocumentsProvider : DocumentsProvider() {
         cursor.setNotificationUri(context!!.contentResolver, DocumentsContract.buildRootsUri(AUTHORITY))
         return cursor
     }
+
+    /** False for a vault kept out of the Files app; gfgLock can still hand one of its files to an app. */
+    private fun shows(id: String): Boolean = store.info(id)?.inFilesApp == true
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
         val (open, path) = resolve(documentId)
@@ -84,6 +103,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
         if (parentDocumentId.substringBefore(':') != documentId.substringBefore(':')) return false
+        if (!shows(documentId.substringBefore(':'))) return false // asked for an app let into a whole folder
         val parent = VaultPaths.key(parentDocumentId.substringAfter(':'))
         val child = VaultPaths.key(documentId.substringAfter(':'))
         return parent.isEmpty() || child.startsWith("$parent/")
@@ -92,6 +112,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
         val (open, path) = resolve(documentId)
         val writable = 'w' in mode || 'a' in mode
+        if (writable) checkMayChange(documentId, whole = false)
         val blob = try {
             open.vault.openFile(path, writable)
         } catch (error: GfgLockException) {
@@ -107,6 +128,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        checkMayChange(parentDocumentId, whole = true)
         val (open, parent) = resolve(parentDocumentId)
         val id = parentDocumentId.substringBefore(':')
         try {
@@ -124,6 +146,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
+        checkMayChange(documentId, whole = true)
         val (open, path) = resolve(documentId)
         val parent = path.substringBeforeLast('/', "")
         try {
@@ -137,6 +160,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
+        checkMayChange(documentId, whole = true)
         val (open, path) = resolve(documentId)
         if (path.isEmpty()) throw IllegalArgumentException("a vault's top folder can't be deleted here")
         open.vault.remove(path)
@@ -211,13 +235,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
             val id = blob.fileId.hex()
             try {
                 if (!written) return
-                // The index records the new size and version, found by blob id: the file may have
-                // been renamed since it was opened. A vault locked meanwhile saves it again.
-                runCatching {
-                    val entry = open.vault.index.files().firstOrNull { it.fileId == id } ?: return@runCatching
-                    open.vault.setEntry(entry.copy(size = blob.size, mtimeNs = System.currentTimeMillis() * 1_000_000, version = blob.version))
-                    if (store.opened(open.vault.vaultId) !== open) open.vault.index.close()
-                }
+                runCatching { store.fileWritten(open, id, blob.size, blob.version) }
                 notifyChildren("${open.vault.vaultId}:${path.substringBeforeLast('/', "")}")
             } finally {
                 writing.remove(id, blob)

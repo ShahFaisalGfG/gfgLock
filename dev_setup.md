@@ -149,6 +149,30 @@ The `licenses` folder holds the full licence text of every bundled component, an
 
 ---
 
-## 7. Contributing
+## 7. Linux
+
+The container in `scripts/linux/Dockerfile` has everything the Linux version is built and tested with, on Ubuntu 22.04. Run these from the repository root:
+
+```bash
+docker build -f scripts/linux/Dockerfile -t gfg-linux .
+
+# The native engine alone, into gfglock/core/
+docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build_native.sh
+
+# The tests; /dev/fuse and the two options let a vault be mounted in the container
+docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+    -v "$PWD:/src" gfg-linux sh scripts/linux/test.sh
+
+# The AppImage and the .deb, into build/linux/
+docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build.sh
+```
+
+`build.sh` runs the built app's `--self-test` and `gfglock --version` before it packs anything, and stops when a library that can't ship is in the build.
+
+To run gfgLock from source on Linux, use Python 3.12 with a virtual environment as in steps 1 to 3, and install `fuse3` for vaults.
+
+---
+
+## 8. Contributing
 
 Branch from `dev` and open pull requests against `dev`. The Tests workflow runs pytest (with and without the native engine), pyright, and qmllint on every push and pull request.

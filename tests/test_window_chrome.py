@@ -2,10 +2,13 @@
 frame stays off where it can't be used (Qt's offscreen platform, which these tests run on)."""
 
 import os
+import sys
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
+import shiboken6  # noqa: E402
 from PySide6.QtCore import QRectF  # noqa: E402
 from PySide6.QtGui import QWindow  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -58,4 +61,37 @@ def test_the_frame_stays_off_offscreen_and_attaching_does_nothing(qapp):
     chrome.setTitleBar(window, CAPTION, BUTTONS, MAXIMIZE)
     chrome.setDark(window, True)
     chrome.toggleMaximize(window)
+    assert chrome._frames == {}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the frame is Windows' own")
+def test_a_window_that_opens_again_keeps_its_place_in_the_frame(qapp, monkeypatch):
+    """Closing a window ends its native one; the next has a new handle, and needs the frame again."""
+    monkeypatch.setattr(window_chrome, "supported", lambda: True)
+    chrome = WindowChrome()
+    qapp.removeNativeEventFilter(chrome)
+    styles: dict[int, int] = {}
+    chrome._user32 = SimpleNamespace(
+        GetWindowLongPtrW=lambda hwnd, _index: styles.get(hwnd, 0), SetWindowPos=lambda *_args: 1,
+        SetWindowLongPtrW=lambda hwnd, _index, style: styles.update({hwnd: style}))
+    handles = iter((11, 11, 22, 33))
+    owner = QWindow()
+
+    class Window(QWindow):
+        def winId(self) -> int:
+            return next(handles)
+
+        def transientParent(self) -> QWindow:
+            raise AssertionError("called from Python, this ties the owner's object to this window's life")
+
+    window = Window()
+    chrome.attach(window)
+    chrome.setTitleBar(window, CAPTION, BUTTONS, MAXIMIZE)
+    chrome.attach(window)
+    assert list(chrome._frames) == [22] and chrome._frames[22].caption == CAPTION
+    assert styles[22] & 0x00040000 and styles[22] & 0x00020000
+    window.setTransientParent(owner)
+    chrome.attach(window)
+    assert not styles[33] & 0x00020000  # one that belongs to another can't be minimized
+    shiboken6.delete(window)
     assert chrome._frames == {}

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/all;inode/directory;
+Actions=encrypt;decrypt;
+X-KDE-Priority=TopLevel
+X-KDE-StartupNotify=true
+
+[Desktop Action encrypt]
+Name=Encrypt with gfgLock
+Icon=gfglock
+Exec=/opt/gfgLock/gfgLock encrypt %F
+
+[Desktop Action decrypt]
+Name=Decrypt with gfgLock
+Icon=gfglock
+Exec=/opt/gfgLock/gfgLock decrypt %F

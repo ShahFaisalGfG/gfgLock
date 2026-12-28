@@ -49,9 +49,6 @@ data class Crumb(val label: String, val id: String)
 
 /** The sheet or dialog the browser shows over itself. */
 sealed interface BrowserSheet {
-    /** Why All files access is asked for, before the system page opens. */
-    data object Explain : BrowserSheet
-
     data class Actions(val item: Item) : BrowserSheet
 
     data class Details(val item: Item) : BrowserSheet
@@ -73,23 +70,23 @@ data class BrowserUi(
     val encryptedSeen: Int = 0,
     val trail: List<Crumb> = emptyList(),
     val items: List<Item> = emptyList(),
-    val shown: List<Item> = emptyList(),
+    override val shown: List<Item> = emptyList(),
     val unreadable: Boolean = false,
     val appPrivate: Boolean = false,
     val inVault: Boolean = false,
-    val sort: SortBy = SortBy.NAME,
+    override val sort: SortBy = SortBy.NAME,
     val show: Show = Show.ALL,
-    val grid: Boolean = false,
-    val showHidden: Boolean = false,
-    val searchOpen: Boolean = false,
-    val query: String = "",
+    override val grid: Boolean = false,
+    override val showHidden: Boolean = false,
+    override val searchOpen: Boolean = false,
+    override val query: String = "",
     val subfolders: Boolean = false,
     val results: List<Item>? = null,
-    val selected: Set<String> = emptySet(),
+    override val selected: Set<String> = emptySet(),
     val sheet: BrowserSheet? = null,
     val busy: String? = null,
     val message: String? = null,
-) {
+) : FolderLook {
     /** True while a folder is open (else the Files tab shows its start page). */
     val browsing: Boolean get() = trail.isNotEmpty()
 
@@ -99,13 +96,11 @@ data class BrowserUi(
     /** What Pictures, Movies, or Music shows while it is open; null in an ordinary folder. */
     val album: FileKind? get() = trail.firstOrNull()?.let { Albums.kindOf(it.id) }
 
-    val selecting: Boolean get() = selected.isNotEmpty()
-
     /** The selected entries (from search results too). */
     val selectedItems: List<Item> get() = (results ?: items).filter { it.id in selected }
 }
 
-class BrowserViewModel(application: Application) : AndroidViewModel(application) {
+class BrowserViewModel(application: Application) : AndroidViewModel(application), FolderControls {
     private val settings = Settings(application)
     private val resolver = application.contentResolver
     private val mutable = MutableStateFlow(BrowserUi(sort = settings.browserSort, grid = settings.browserGrid, showHidden = settings.showHidden))
@@ -138,16 +133,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             mutable.update { it.copy(access = access, locations = places, recent = recent, encryptedSeen = settings.encryptedSeen.size) }
         }
-    }
-
-    /** Show why All files access is needed, once; after that, go straight to the system page. */
-    fun askAccess(open: () -> Unit) {
-        if (settings.accessExplained) open() else mutable.update { it.copy(sheet = BrowserSheet.Explain) }
-    }
-
-    fun accessExplained() {
-        settings.accessExplained = true
-        mutable.update { it.copy(sheet = null) }
     }
 
     /** A folder granted through the system picker, for the browser to use without All files access. */
@@ -236,19 +221,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // ── How it looks ─────────────────────────────────────────────────
 
-    fun setSort(sort: SortBy) {
+    override fun setSort(sort: SortBy) {
         settings.browserSort = sort
         mutable.update { arranged(it.copy(sort = sort)) }
     }
 
     fun setShow(show: Show) = mutable.update { arranged(it.copy(show = show)) }
 
-    fun setGrid(on: Boolean) {
+    override fun setGrid(on: Boolean) {
         settings.browserGrid = on
         mutable.update { it.copy(grid = on) }
     }
 
-    fun setShowHidden(on: Boolean) {
+    override fun setShowHidden(on: Boolean) {
         settings.showHidden = on
         mutable.update { arranged(it.copy(showHidden = on)) }
         if (mutable.value.results != null) search()
@@ -257,12 +242,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // ── Search ───────────────────────────────────────────────────────
 
-    fun openSearch(open: Boolean) {
+    override fun openSearch(open: Boolean) {
         searchJob?.cancel()
         mutable.update { arranged(it.copy(searchOpen = open, query = "", results = null)) }
     }
 
-    fun setQuery(query: String) {
+    override fun setQuery(query: String) {
         mutable.update { arranged(it.copy(query = query)) }
         if (mutable.value.subfolders && mutable.value.album == null) search() else mutable.update { arranged(it.copy(results = null)) }
     }
@@ -290,13 +275,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     // ── Selection ────────────────────────────────────────────────────
 
-    fun toggle(item: Item) = mutable.update {
+    override fun toggle(item: Item) = mutable.update {
         it.copy(selected = if (item.id in it.selected) it.selected - item.id else it.selected + item.id)
     }
 
-    fun selectAll() = mutable.update { it.copy(selected = it.shown.map { item -> item.id }.toSet()) }
+    override fun selectAll() = mutable.update { it.copy(selected = it.shown.map { item -> item.id }.toSet()) }
 
-    fun clearSelection() = mutable.update { it.copy(selected = emptySet()) }
+    override fun clearSelection() = mutable.update { it.copy(selected = emptySet()) }
 
     // ── Sheets ───────────────────────────────────────────────────────
 
@@ -396,23 +381,27 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         FileSystemDocumentStore.fileOrNull(item.id)?.let(FileSystemDocumentStore::sourceOf)
             ?: SourceFile(item.id, item.name, item.size, item.canDelete, item.modifiedMs, item.folder)
 
-    /** The files [items] give for a vault (a folder gives everything under it), as addresses. */
-    fun vaultFiles(items: List<Item>, done: (List<Uri>) -> Unit) {
+    /** The files [items] give for a vault: a folder gives everything under it, which keeps its folders there. */
+    fun vaultFiles(items: List<Item>, done: (List<ForVault>) -> Unit) {
         val showHidden = mutable.value.showHidden
         work("Gathering files") {
-            val uris = shownIn(items).flatMap { item ->
+            val files = shownIn(items).flatMap { item ->
                 val file = FileSystemDocumentStore.fileOrNull(item.id)
                 when {
-                    item.isDir && file != null -> (Listing.walk(file, showHidden) + Listing.walk(file, showHidden, encrypted = true)).map { Uri.fromFile(it) }
-                    item.isDir -> (Storage.walkTree(resolver, item.id.toUri(), showHidden) +
-                        Storage.walkTree(resolver, item.id.toUri(), showHidden, encrypted = true)).map { it.id.toUri() }
-                    file != null -> listOf(Uri.fromFile(file))
-                    else -> listOf(item.id.toUri())
+                    item.isDir && file != null -> (Listing.walk(file, showHidden) + Listing.walk(file, showHidden, encrypted = true)).map {
+                        ForVault(Uri.fromFile(it), it.parentFile!!.relativeTo(file.parentFile!!).invariantSeparatorsPath)
+                    }
+                    item.isDir -> (Storage.walkFolders(resolver, item.id.toUri(), showHidden) +
+                        Storage.walkFolders(resolver, item.id.toUri(), showHidden, encrypted = true)).map { (path, inside) ->
+                        ForVault(inside.id.toUri(), if (path.isEmpty()) item.name else "${item.name}/$path")
+                    }
+                    file != null -> listOf(ForVault(Uri.fromFile(file)))
+                    else -> listOf(ForVault(item.id.toUri()))
                 }
             }
             withContext(Dispatchers.Main) {
                 clearSelection()
-                if (uris.isEmpty()) say("No files") else done(uris)
+                if (files.isEmpty()) say("No files") else done(files)
             }
         }
     }

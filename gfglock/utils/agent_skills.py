@@ -104,8 +104,9 @@ def _is_link(path: Path) -> bool:
         info = os.lstat(path)
     except OSError:
         return False
-    tag = getattr(info, "st_reparse_tag", 0)
-    return stat.S_ISLNK(info.st_mode) or tag in (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)
+    if sys.platform == "win32" and info.st_reparse_tag in (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT):
+        return True
+    return stat.S_ISLNK(info.st_mode)
 
 
 def _check_ours(target: Path, name: str) -> None:
@@ -179,7 +180,7 @@ def add_skill_commands(parser: argparse.ArgumentParser, tool: str) -> None:
         action.add_argument("--agent", action="append", default=[], choices=sorted(AGENT_FOLDERS),
                             metavar="AGENT", help=f"an agent's own folder: {', '.join(sorted(AGENT_FOLDERS))}")
         action.add_argument("--dir", action="append", default=[], type=Path, metavar="FOLDER",
-                            help=f"a skills folder of your own (the skill goes in FOLDER\\{tool})")
+                            help=f"a skills folder of your own (the skill goes in FOLDER{os.sep}{tool})")
         action.add_argument("--json", action="store_true", help="print the result as JSON")
     shown = actions.add_parser("show", help="print the skill and its references, for agents without skill support",
                                description="Print the skill and its references, to paste into an agent's "

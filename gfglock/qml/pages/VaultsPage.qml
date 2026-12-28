@@ -6,11 +6,10 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../components"
-import "../components/FileKind.js" as FileKind
 
 // The Vaults tab. A vault is a virtual encrypted partition: unlocked with its password it opens as a
 // drive in File Explorer (or, without WinFsp, as temporary copies), and locked, everything in it is
-// encrypted again. The list shows every vault; an open vault's files can also be listed here.
+// encrypted again. The list or grid shows every vault, and a click on an open one lists its files here.
 Item {
     id: page
 
@@ -19,19 +18,21 @@ Item {
 
     signal notice(string message)
 
-    function focusStart() { list.forceActiveFocus() }
+    function focusStart() { (page._grid ? grid : list).forceActiveFocus() }
 
     // The vault a dialog acts on.
     property string _vaultId: ""
     property string _vaultName: ""
-    readonly property bool _browsing: vaultsController.browseVault.length > 0
+    readonly property bool _browsing: vaultFiles.vaultId.length > 0
+    readonly property int _count: vaultsController.vaults.length
+    readonly property bool _grid: prefsController.vaultListGrid
     readonly property int _openCount: vaultsController.vaults.filter(vault => vault.state === "open").length
 
     // A vault made here is sealed; Media Downloader's Create opens this dialog for one that takes its
     // downloads while locked (`gfglock vault create --window --takes-locked-files`).
     function createVault(takesLockedFiles) { createDialog.openFresh(takesLockedFiles === true) }
 
-    // "2 vaults · 1 open as a drive": the toolbar's line.
+    // "2 vaults · 1 open": the toolbar's line.
     function _summary() {
         var list = vaultsController.vaults
         var open = page._openCount
@@ -39,15 +40,18 @@ Item {
         return open > 0 ? text + " · " + open + " open" : text + " · all locked"
     }
 
-    // The unlock dialog for one vault (gfgLock started or called with "vault <vault id>").
+    // One vault's files, or the dialog that unlocks it (gfgLock started or called with "vault <vault id>").
     function unlockById(vaultId) {
         var vault = page._vault(vaultId)
         if (!vault) {
             page.notice("That vault isn't in the list.")
             return
         }
-        vaultsController.closeBrowser()
-        if (vault.state === "open") return
+        if (vault.state === "open") {
+            vaultFiles.open(vaultId)
+            return
+        }
+        vaultFiles.close()
         page._target(vault)
         unlockDialog.openFor(false)
     }
@@ -59,11 +63,18 @@ Item {
         return null
     }
 
+    function _activate(view) { if (view.currentItem) view.currentItem.activate() }
+    function _openMenu(view) { if (view.currentItem) view.currentItem.openMenu(false) }
+
     function _target(vault) {
         page._vaultId = vault.vaultId
         page._vaultName = vault.name
     }
 
+    Connections {
+        target: vaultFiles
+        function onNotice(message) { page.notice(message) }
+    }
     Connections {
         target: vaultsController
         function onNotice(message) { page.notice(message) }
@@ -94,6 +105,7 @@ Item {
         function onChanged() {
             if (unlockDialog.opened && page._vault(page._vaultId) && page._vault(page._vaultId).state === "open")
                 unlockDialog.close()
+            if (settingsDialog.opened) settingsDialog.showKind()
         }
     }
 
@@ -106,7 +118,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spaceSm
-            visible: !page._browsing && list.count > 0
+            visible: !page._browsing && page._count > 0
 
             Text {
                 textFormat: Text.PlainText
@@ -137,19 +149,26 @@ Item {
                 iconName: "add"
                 onClicked: page.createVault()
             }
+            SegmentedChoice {
+                compact: true
+                accessibleName: "View"
+                options: [{ label: "", code: "list", icon: "list", name: "List" }, { label: "", code: "grid", icon: "grid", name: "Grid" }]
+                value: page._grid ? "grid" : "list"
+                onActivated: function (code) { prefsController.rememberVaultListView(code === "grid") }
+            }
         }
 
-        // WinFsp missing: say what drive mode needs, with the install button (a Windows 11 InfoBar).
+        // WinFsp or FUSE missing: say what it is for, with the install button (a Windows 11 InfoBar).
         Rectangle {
             Layout.fillWidth: true
-            visible: !page._browsing && !vaultsController.winfspInstalled && prefsController.vaultOpenMode === "drive"
-            implicitHeight: winfspRow.implicitHeight + 2 * Theme.spaceMd
+            visible: !page._browsing && !vaultsController.vaultSupportInstalled
+            implicitHeight: supportRow.implicitHeight + 2 * Theme.spaceMd
             radius: Theme.radiusLarge
             color: Theme.warningSoft
             border.width: 1
             border.color: Qt.alpha(Theme.warning, 0.25)
             RowLayout {
-                id: winfspRow
+                id: supportRow
                 anchors.fill: parent
                 anchors.margins: Theme.spaceMd
                 spacing: Theme.spaceMd
@@ -157,39 +176,77 @@ Item {
                 Text {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
-                    text: "Vaults open as drives with WinFsp, a free driver."
+                    text: appController.onWindows ? "WinFsp, a free driver, keeps opened files off the disk."
+                        : "The fuse3 package keeps opened files off the disk."
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
                     color: Theme.text
                     wrapMode: Text.WordWrap
                 }
                 AppButton {
+                    visible: appController.onWindows
                     kind: "primary"
-                    text: vaultsController.winfspBusy ? "Installing..." : "Install WinFsp"
+                    text: vaultsController.vaultSupportBusy ? "Installing..." : "Install WinFsp"
                     iconName: "download"
-                    enabled: !vaultsController.winfspBusy
-                    onClicked: vaultsController.installWinfsp()
+                    enabled: !vaultsController.vaultSupportBusy
+                    onClicked: vaultsController.installVaultSupport()
                 }
             }
         }
 
-        // ── The list: one card per vault ─────────────────────────────────
+        // ── The vaults, as a list or a grid: Enter opens the current one, the Menu key its actions ──
         ListView {
             id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !page._browsing && count > 0
+            visible: !page._browsing && !page._grid && page._count > 0
             clip: true
             spacing: Theme.spaceSm
-            model: vaultsController.vaults
+            keyNavigationEnabled: true
+            activeFocusOnTab: true
+            model: list.visible ? vaultsController.vaults : null
             ScrollBar.vertical: AppScrollBar {}
-            delegate: VaultItem {
+            Accessible.role: Accessible.List
+            Accessible.name: "Vaults"
+            Keys.onReturnPressed: page._activate(list)
+            Keys.onEnterPressed: page._activate(list)
+            ContextMenu.onRequested: page._openMenu(list)
+            delegate: vaultCard
+        }
+        CardGrid {
+            id: grid
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !page._browsing && page._grid && page._count > 0
+            cardWidth: 320
+            cellHeight: measure.implicitHeight
+            reuseItems: false
+            model: grid.visible ? vaultsController.vaults : null
+            Accessible.name: "Vaults"
+            Keys.onReturnPressed: page._activate(grid)
+            Keys.onEnterPressed: page._activate(grid)
+            ContextMenu.onRequested: page._openMenu(grid)
+            delegate: vaultCard
+        }
+        Component {
+            id: vaultCard
+            VaultItem {
+                id: item
                 required property var modelData
-                vault: modelData
-                width: ListView.view.width - Theme.scrollLane
+                required property int index
+                readonly property var view: item.ListView.view || item.GridView.view
+                vault: item.modelData
+                card: item.GridView.view !== null
+                focused: !!item.view && item.view.activeFocus && item.view.currentIndex === item.index
+                width: item.GridView.view ? item.GridView.view.cellWidth
+                    : item.ListView.view ? item.ListView.view.width - Theme.scrollLane : 0
+                height: item.implicitHeight
+                onPressed: if (item.view) item.view.currentIndex = item.index
+                onAddFilesRequested: { page._target(vault); addFilesPicker.open() }
+                onAddFolderRequested: { page._target(vault); addFolderPicker.open() }
                 onUnlockRequested: { page._target(vault); unlockDialog.openFor(false) }
                 onRecoverRequested: { page._target(vault); unlockDialog.openFor(true) }
-                onBrowseRequested: vaultsController.browse(vault.vaultId, "")
+                onBrowseRequested: vaultFiles.open(vault.vaultId)
                 onSettingsRequested: { page._target(vault); settingsDialog.openFor(vault) }
                 onChangePasswordRequested: { page._target(vault); changePasswordDialog.openFresh() }
                 onRemoveRequested: { page._target(vault); removeDialog.open() }
@@ -202,7 +259,7 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !page._browsing && list.count === 0
+            visible: !page._browsing && page._count === 0
 
             ColumnLayout {
                 anchors.centerIn: parent
@@ -210,10 +267,11 @@ Item {
                 spacing: Theme.spaceLg
 
                 EmptyState {
+                    Layout.alignment: Qt.AlignHCenter
                     Layout.fillWidth: true
                     iconName: "shield"
                     title: "No vaults yet"
-                    text: "An encrypted drive that opens with your password."
+                    text: "Encrypted storage that opens with your password."
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
@@ -235,158 +293,35 @@ Item {
         }
 
         // ── An open vault's files ───────────────────────────────────────
-        ColumnLayout {
+        VaultFiles {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page._browsing
-            spacing: Theme.spaceSm
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spaceSm
-                AppButton {
-                    kind: "ghost"
-                    text: "All vaults"
-                    iconName: "back"
-                    toolTipText: "Back to the list of vaults"
-                    onClicked: vaultsController.closeBrowser()
-                }
-                AppButton {
-                    kind: "ghost"
-                    compact: true
-                    iconName: "up"
-                    enabled: vaultsController.browseFolder.length > 0
-                    toolTipText: "Up one folder"
-                    onClicked: vaultsController.browseUp()
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    readonly property var vault: page._vault(vaultsController.browseVault)
-                    text: (vault ? vault.name : "") + (vaultsController.browseFolder ? " › " + vaultsController.browseFolder.split("/").join(" › ") : "")
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSubtitle
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                    elide: Text.ElideMiddle
-                }
-                AppButton {
-                    text: "New folder"
-                    iconName: "newFolder"
-                    toolTipText: "Make a folder here"
-                    onClicked: nameDialog.openFor("", "")
-                }
-                AppButton {
-                    text: "Add folder"
-                    iconName: "folder"
-                    toolTipText: "The originals stay where they are"
-                    onClicked: addFolderPicker.open()
-                }
-                AppButton {
-                    kind: "primary"
-                    text: "Add files"
-                    iconName: "add"
-                    toolTipText: "The originals stay where they are"
-                    onClicked: addFilesPicker.open()
-                }
-            }
-
-            ListView {
-                id: files
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: count > 0
-                clip: true
-                model: vaultsController.browseItems
-                ScrollBar.vertical: AppScrollBar {}
-                delegate: Item {
-                    id: fileRow
-                    required property var modelData
-                    width: ListView.view.width - Theme.scrollLane
-                    height: Theme.controlHeight + Theme.spaceSm
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: fileRow.modelData.name + ", " + fileRow.modelData.detail
-                    RowBackground { anchors.fill: parent; hovered: rowHover.hovered }
-                    HoverHandler { id: rowHover }
-                    TapHandler { onDoubleTapped: vaultsController.openItem(fileRow.modelData.path) }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.spaceMd
-                        anchors.rightMargin: Theme.spaceSm
-                        spacing: Theme.spaceSm
-                        Icon {
-                            name: fileRow.modelData.isDir ? "folder" : FileKind.iconOf(fileRow.modelData.name, [])
-                            size: Theme.iconMd
-                            color: fileRow.modelData.isDir ? Theme.accent : Theme.textMuted
-                        }
-                        Text {
-                            textFormat: Text.PlainText
-                            Layout.fillWidth: true
-                            text: fileRow.modelData.name
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontBody
-                            color: Theme.text
-                            elide: Text.ElideMiddle
-                        }
-                        Text {
-                            textFormat: Text.PlainText
-                            text: fileRow.modelData.detail
-                            font.family: Theme.fontFamilySmall
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textMuted
-                        }
-                        AppButton {
-                            compact: true
-                            text: "Open"
-                            toolTipText: fileRow.modelData.isDir ? "Show this folder" : "Open with its usual program"
-                            onClicked: vaultsController.openItem(fileRow.modelData.path)
-                        }
-                        AppButton {
-                            id: rowMore
-                            kind: "ghost"
-                            compact: true
-                            iconName: "more"
-                            toolTipText: "More actions"
-                            onClicked: rowMenu.popup(rowMore, 0, rowMore.height)
-                        }
-                    }
-                    AppMenu {
-                        id: rowMenu
-                        AppMenuItem {
-                            text: "Save a decrypted copy..."
-                            visible: !fileRow.modelData.isDir
-                            onTriggered: { exportPicker.itemPath = fileRow.modelData.path; exportPicker.open() }
-                        }
-                        AppMenuItem {
-                            text: "Rename..."
-                            onTriggered: nameDialog.openFor(fileRow.modelData.path, fileRow.modelData.name)
-                        }
-                        AppMenuSeparator {}
-                        AppMenuItem {
-                            text: "Delete from the vault..."
-                            danger: true
-                            onTriggered: { deleteDialog.itemPath = fileRow.modelData.path; deleteDialog.itemName = fileRow.modelData.name; deleteDialog.open() }
-                        }
-                    }
-                }
-            }
-
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: files.count === 0
-                EmptyState {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width, 520)
-                    iconName: "folderOpen"
-                    title: "This folder is empty"
-                    text: "Add files or a folder. The originals stay where they are."
-                }
-            }
         }
     }
 
+    // A grid card's height: every one is as tall.
+    VaultItem {
+        id: measure
+        visible: false
+        card: true
+        width: 320
+        vault: ({ vaultId: "", name: "X", state: "locked", drive: "", mode: "", detail: "X", locksIn: "",
+                  extendText: "", sealed: true, canDelete: false })
+    }
+
     // ── Pickers ─────────────────────────────────────────────────────────
+    FileDialog {
+        id: addFilesPicker
+        title: "Add files to " + page._vaultName
+        fileMode: FileDialog.OpenFiles
+        onAccepted: vaultFiles.addTo(page._vaultId, selectedFiles)
+    }
+    FolderDialog {
+        id: addFolderPicker
+        title: "Add a folder to " + page._vaultName
+        onAccepted: vaultFiles.addTo(page._vaultId, [selectedFolder])
+    }
     FolderDialog {
         id: existingPicker
         title: "Choose a vault folder"
@@ -399,23 +334,6 @@ Item {
             createDialog.folder = vaultsController.folderInside(selectedFolder.toString())
             createDialog.folderChosen = true
         }
-    }
-    FileDialog {
-        id: addFilesPicker
-        title: "Choose files to add to the vault"
-        fileMode: FileDialog.OpenFiles
-        onAccepted: vaultsController.addFiles(selectedFiles)
-    }
-    FolderDialog {
-        id: addFolderPicker
-        title: "Choose a folder to add to the vault"
-        onAccepted: vaultsController.addFiles([selectedFolder])
-    }
-    FolderDialog {
-        id: exportPicker
-        property string itemPath: ""
-        title: "Choose where to save the decrypted copy"
-        onAccepted: vaultsController.exportItem(exportPicker.itemPath, selectedFolder.toString())
     }
 
     // ── Create ──────────────────────────────────────────────────────────
@@ -444,7 +362,7 @@ Item {
             nameField.selectInput()
         }
 
-        title: createDialog.takesLockedFiles ? "Create a vault that takes files while locked" : "Create a vault"
+        title: createDialog.takesLockedFiles ? "Create a vault that accepts files while locked" : "Create a vault"
         width: Math.min(page.width - 2 * Theme.spaceXl, 560)
         footer: DialogFooter {
             Item { Layout.fillWidth: true }
@@ -478,7 +396,7 @@ Item {
                 Layout.fillWidth: true
                 text: createDialog.takesLockedFiles
                     ? "Apps and the command line can add files to this vault while it is locked; they join it at the next unlock. "
-                      + "It can be sealed later from its More actions."
+                      + "It can be sealed later in its Vault settings."
                     : "The vault is sealed: nothing can be put into it without its password or recovery key."
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
@@ -741,16 +659,26 @@ Item {
         }
     }
 
-    // ── A vault's own opening and auto-lock ────────────────────────────
+    // ── A vault's own settings ─────────────────────────────────────────
     AppDialog {
         id: settingsDialog
+        property bool canSeal: false
+        // Its kind is part of the encrypted vault, so only an unlocked one can change it.
+        function showKind() {
+            var vault = page._vault(page._vaultId)
+            if (!vault) return
+            settingsDialog.canSeal = vault.state === "open"
+            if (vault.state !== "busy") lockedFilesSwitch.checked = !vault.sealed
+        }
         function openFor(vault) {
-            modeCombo.value = vault.ownMode
+            settingsDialog.showKind()
+            driveSwitch.checked = vault.showDrive
             lockCombo.value = vault.ownMinutes
             closeFilesSwitch.checked = vault.closeFiles
+            appChangesSwitch.checked = vault.appChanges
             settingsDialog.open()
         }
-        title: "Opening and auto-lock for " + page._vaultName
+        title: page._vaultName + " settings"
         width: Math.min(page.width - 2 * Theme.spaceXl, 520)
         standardButtons: Dialog.Close
         defaultButton: Dialog.Close
@@ -760,13 +688,13 @@ Item {
             spacing: Theme.spaceMd
             FormRow {
                 Layout.fillWidth: true
-                label: "Opens"
-                StyledComboBox {
-                    id: modeCombo
-                    Layout.fillWidth: true
-                    accessibleName: "Opens"
-                    model: [{ label: "As Preferences say", code: "" }].concat(vaultsController.modeOptions)
-                    onActivated: vaultsController.setMode(page._vaultId, currentValue)
+                label: "Show as a drive"
+                hint: vaultsController.vaultSupportInstalled ? "Applies at the next unlock."
+                    : "Applies at the next unlock. Needs " + vaultsController.vaultSupportName + "."
+                AppSwitch {
+                    id: driveSwitch
+                    accessibleName: "Show as a drive"
+                    onToggled: vaultsController.setShowDrive(page._vaultId, checked)
                 }
             }
             FormRow {
@@ -783,79 +711,38 @@ Item {
             FormRow {
                 Layout.fillWidth: true
                 label: "Close open files when locking"
-                hint: "Unsaved changes are lost. For vaults opened as a drive."
+                hint: "Unsaved changes in them are lost."
                 AppSwitch {
                     id: closeFilesSwitch
                     accessibleName: "Close open files when locking"
                     onToggled: vaultsController.setCloseFiles(page._vaultId, checked)
                 }
             }
-            Text {
-                textFormat: Text.PlainText
+            FormRow {
                 Layout.fillWidth: true
-                text: "Changes to how it opens apply at the next unlock."
-                font.family: Theme.fontFamilySmall
-                font.pixelSize: Theme.fontCaption
-                color: Theme.textMuted
-                wrapMode: Text.WordWrap
+                label: "Let other apps change files"
+                hint: "Off, they open read-only. A drive always allows changes."
+                AppSwitch {
+                    id: appChangesSwitch
+                    accessibleName: "Let other apps change files"
+                    onToggled: vaultsController.setAppChanges(page._vaultId, checked)
+                }
+            }
+            FormRow {
+                Layout.fillWidth: true
+                label: "Accept files while locked"
+                hint: settingsDialog.canSeal ? "From Media Downloader and the command line." : "Unlock the vault to change this."
+                AppSwitch {
+                    id: lockedFilesSwitch
+                    accessibleName: "Accept files while locked"
+                    enabled: settingsDialog.canSeal
+                    onToggled: vaultsController.setTakesLockedFiles(page._vaultId, checked)
+                }
             }
         }
     }
 
-    // ── New folder / rename ────────────────────────────────────────────
-    AppDialog {
-        id: nameDialog
-        property string itemPath: ""
-        property string error: ""
-        function openFor(path, name) {
-            nameDialog.itemPath = path
-            nameDialog.error = ""
-            nameInput.text = name
-            nameDialog.open()
-            nameInput.selectInput()
-        }
-        function submit() {
-            var text = nameInput.text.trim()
-            if (text.length === 0) return
-            nameDialog.error = nameDialog.itemPath ? vaultsController.renameItem(nameDialog.itemPath, text)
-                                                   : vaultsController.newFolder(text)
-            if (nameDialog.error.length === 0) nameDialog.close()
-        }
-        title: nameDialog.itemPath ? "Rename" : "New folder"
-        width: Math.min(page.width - 2 * Theme.spaceXl, 420)
-        footer: DialogFooter {
-            Item { Layout.fillWidth: true }
-            AppButton { text: "Cancel"; onClicked: nameDialog.close() }
-            AppButton { kind: "primary"; text: nameDialog.itemPath ? "Rename" : "Create"; onClicked: nameDialog.submit() }
-        }
-        StyledTextField {
-            id: nameInput
-            width: parent.width
-            label: "Name"
-            errorText: nameDialog.error
-            onAccepted: nameDialog.submit()
-        }
-    }
-
     // ── Confirmations ──────────────────────────────────────────────────
-    AppDialog {
-        id: deleteDialog
-        property string itemPath: ""
-        property string itemName: ""
-        title: "Delete " + deleteDialog.itemName + "?"
-        width: Math.min(page.width - 2 * Theme.spaceXl, 440)
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        onAccepted: vaultsController.deleteItem(deleteDialog.itemPath)
-        Text {
-            textFormat: Text.PlainText
-            width: parent.width
-            text: "This can't be undone."
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontBody
-            color: Theme.text
-            wrapMode: Text.WordWrap
-        }
-    }
     AppDialog {
         id: deleteVaultDialog
         title: "Delete " + page._vaultName + "?"
@@ -865,7 +752,7 @@ Item {
         Text {
             textFormat: Text.PlainText
             width: parent.width
-            text: "Its encrypted folder goes to the Recycle Bin. Copy out anything you want to keep first."
+            text: "Its encrypted folder goes to the " + appController.trashName + ". Copy out anything you want to keep first."
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
             color: Theme.text

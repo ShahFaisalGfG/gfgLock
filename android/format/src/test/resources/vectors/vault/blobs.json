@@ -21,7 +21,7 @@
     "seed": "blob small"
    },
    "file": "vault/blobs/small",
-   "file_id": "b34be1ce5e1b337001d27aa63b09106a",
+   "file_id": "c3f63ec336c5e90d3e9e5bd1b34be1ce",
    "length": 16384,
    "mtime_ns": 11,
    "path": "Downloads/small.bin",
@@ -35,7 +35,7 @@
     "seed": "blob chunks"
    },
    "file": "vault/blobs/chunks",
-   "file_id": "af8a51b3482eb682961d956aa5b4eb86",
+   "file_id": "38640f5b6e3df504c4b2ccfdaf8a51b3",
    "length": 139264,
    "mtime_ns": 11,
    "path": "Downloads/chunks.bin",
@@ -49,7 +49,7 @@
     "seed": "blob sealed"
    },
    "file": "vault/blobs/sealed",
-   "file_id": "bee929482c829146522b565ef18901fb",
+   "file_id": "619ad290ef8440b2e20ce442bee92948",
    "length": 75776,
    "mtime_ns": 11,
    "path": "Downloads/sealed.bin",
@@ -59,7 +59,7 @@
   {
    "ctime_ns": 1,
    "file": "vault/blobs/rewritten",
-   "file_id": "8cf964fded02a18326ef1edd0161a111",
+   "file_id": "bf9311470b2a0c42661419ea8cf964fd",
    "length": 147456,
    "mtime_ns": 1,
    "path": "r.bin",

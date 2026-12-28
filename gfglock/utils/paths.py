@@ -1,11 +1,11 @@
-# paths.py - where gfgLock keeps its settings and logs (stdlib only, no gfglock imports)
+# paths.py - where gfgLock keeps its settings and logs (stdlib only)
 #
-# The installed app uses %APPDATA%\gfgLock. A portable build keeps them in a "gfgLock data" folder
-# next to its exe, so it leaves nothing behind on the PC it runs on; when that folder can't be
-# written (a read-only drive, say), it falls back to %APPDATA%\gfgLock. A build is portable when it
-# is the one-file exe, or when the file gfgLock-portable.txt sits next to the exe (the portable .7z
-# ships the one-folder build with that marker). Running from source has no data folder: the callers
-# keep their files inside the project.
+# The installed app uses %APPDATA%\gfgLock (~/.config/gfgLock on Linux). A portable build keeps them
+# in a "gfgLock data" folder next to its exe, so it leaves nothing behind on the PC it runs on;
+# when that folder can't be written (a read-only drive, say), it falls back to %APPDATA%\gfgLock. A
+# build is portable when it is the one-file exe, or when the file gfgLock-portable.txt sits next to
+# the exe (the portable .7z ships the one-folder build with that marker). Running from source has no
+# data folder: the callers keep their files inside the project.
 # The command line, bin\gfglock.exe, is a one-file exe inside the app's folder. It calls
 # use_app_folder(1) so it uses the same data folder as gfgLock.exe one folder up, rather than
 # counting as a portable one-file exe of its own.
@@ -13,6 +13,8 @@
 import os
 import shutil
 import sys
+
+from gfglock import system
 
 PORTABLE_FOLDER = "gfgLock data"
 PORTABLE_MARKER = "gfgLock-portable.txt"
@@ -30,8 +32,8 @@ def use_app_folder(levels_up: int) -> None:
 
 
 def appdata_dir() -> str:
-    """%APPDATA%\\gfgLock, the installed app's data folder."""
-    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "gfgLock")
+    """The installed app's data folder."""
+    return system.settings_folder()
 
 
 def is_portable() -> bool:
@@ -74,8 +76,7 @@ def updates_dir() -> str:
                             "build", "updates")
     if is_portable():
         return os.path.join(data_dir() or appdata_dir(), "updates")
-    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
-    return os.path.join(local, "gfgLock", "updates")
+    return os.path.join(system.local_folder(), "updates")
 
 
 def _exe_dir() -> str:
@@ -113,7 +114,7 @@ def _resolve() -> str | None:
             return folder
     folder = appdata_dir()
     try:
-        os.makedirs(folder, exist_ok=True)
+        system.private_folder(folder)
     except OSError:
         pass  # reported later by whoever fails to write there
     return folder

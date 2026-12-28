@@ -38,7 +38,7 @@ class InboxProvider : ContentProvider() {
         answer(method, extras)
     } catch (error: RuntimeException) {
         Log.e("gfgLock", "the inbox couldn't answer \"$method\"", error)
-        failure("something went wrong in gfgLock; try again")
+        failure("something went wrong in gfgLock. Try again")
     }
 
     private fun answer(method: String, extras: Bundle?): Bundle {
@@ -72,7 +72,7 @@ class InboxProvider : ContentProvider() {
         ParcelFileDescriptor.AutoCloseInputStream(file).use { input ->
             val vaultId = extras.getString(KEY_VAULT_ID) ?: return failure("no vault was given")
             val pairing = pairings.firstOrNull { it.vaultId == vaultId }
-                ?: return failure("this app isn't allowed to add files to that vault; pair it in gfgLock")
+                ?: return failure("this app isn't paired with that vault any more. Pair it again")
             val name = extras.getString(KEY_NAME) ?: ""
             if (FileNames.safeOriginalName(name.toByteArray()) != name) return failure("\"$name\" can't be used as a file name")
             val info = app.vaults.info(vaultId) ?: return failure("that vault isn't on this phone any more")
@@ -98,9 +98,10 @@ class InboxProvider : ContentProvider() {
         }
     }
 
+    /** A refusal: [message] reaches the user in the calling app, as a sentence. */
     private fun failure(message: String) = Bundle().apply {
         putBoolean(KEY_OK, false)
-        putString(KEY_MESSAGE, message)
+        putString(KEY_MESSAGE, (if (message.startsWith("gfgLock")) message else message.replaceFirstChar(Char::uppercase)).trimEnd('.') + ".")
     }
 
     // Only call() is offered.
@@ -117,6 +118,7 @@ class InboxProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = "io.github.shahfaisalgfg.gfglock.inbox"
         const val ACTION_PAIR = "io.github.shahfaisalgfg.gfglock.action.PAIR_INBOX"
+        const val ACTION_CONFIRM = "io.github.shahfaisalgfg.gfglock.action.CONFIRM_VAULT"
         const val METHOD_VAULTS = "vaults"
         const val METHOD_ADD = "add"
         const val METHOD_UNPAIR = "unpair"

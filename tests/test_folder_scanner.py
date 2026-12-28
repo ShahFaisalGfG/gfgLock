@@ -13,6 +13,7 @@ from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtWidgets import QApplication
 
 from gfglock.controllers.encrypt_ctrl import EncryptController
+from gfglock.system import ON_WINDOWS
 from gfglock.core import scan
 from gfglock.core.file_ops import ENCRYPTED_EXTS, TEMP_SUFFIX
 from gfglock.models.file_model import FileListModel
@@ -119,23 +120,31 @@ class TestIterFiles:
         assert (report.folders, report.failed_roots, report.unreadable) == (1, 0, 2)
 
 
+windows_only = pytest.mark.skipif(not ON_WINDOWS, reason="Windows only")
+
+
 class TestProtectedLocations:
     """Encrypting leaves Windows, program and app folders, and System files alone (A6)."""
 
     @pytest.fixture
     def system(self, tmp_path, monkeypatch):
-        """Environment variables pointing every protected location into tmp_path."""
+        """Every protected location, inside tmp_path."""
         base = tmp_path / "sys"
-        names = {"SystemRoot": "Windows", "ProgramFiles": "Program Files",
-                 "ProgramFiles(x86)": "Program Files (x86)", "ProgramData": "ProgramData"}
-        for variable, folder in names.items():
-            monkeypatch.setenv(variable, str(base / folder))
-        monkeypatch.setenv("USERPROFILE", str(base / "Users" / "me"))
-        monkeypatch.setenv("APPDATA", str(base / "Roaming"))
+        if ON_WINDOWS:
+            names = {"SystemRoot": "Windows", "ProgramFiles": "Program Files",
+                     "ProgramFiles(x86)": "Program Files (x86)", "ProgramData": "ProgramData"}
+            for variable, folder in names.items():
+                monkeypatch.setenv(variable, str(base / folder))
+            monkeypatch.setenv("USERPROFILE", str(base / "Users" / "me"))
+            monkeypatch.setenv("APPDATA", str(base / "Roaming"))
+        else:
+            folders = ("Windows", "Program Files", "ProgramData", "Users/me/AppData")
+            monkeypatch.setattr(scan.system, "protected_folders", lambda: [str(base / name) for name in folders])
         monkeypatch.setattr(scan, "data_dir", lambda: str(base / "portable data"))
         monkeypatch.setattr(scan, "app_folder", lambda: str(base / "Apps" / "gfgLock"))
         return base
 
+    @windows_only
     def test_every_location_is_listed(self, system):
         expected = ["Windows", "Program Files", "Program Files (x86)", "ProgramData",
                     os.path.join("Users", "me", "AppData"), os.path.join("Roaming", "gfgLock"),
@@ -166,6 +175,7 @@ class TestProtectedLocations:
         assert list(iter_files([root], lambda n: True, report=report, protected=protected_locations())) == []
         assert (report.protected_folders, report.folders) == (1, 0)
 
+    @windows_only
     def test_comparison_ignores_case(self, system):
         _touch(system / "windows" / "a.txt")
         report = ScanReport()
@@ -173,6 +183,7 @@ class TestProtectedLocations:
         assert list(iter_files([root], lambda n: True, report=report, protected=protected_locations())) == []
         assert report.protected_folders == 1
 
+    @windows_only
     def test_system_files_and_hidden_system_folders_are_left_out(self, tmp_path):
         _touch(tmp_path / "desktop.ini")
         _touch(tmp_path / "photo.jpg")
@@ -185,6 +196,7 @@ class TestProtectedLocations:
         assert found == ["photo.jpg"]
         assert (report.protected_files, report.protected_folders) == (1, 1)
 
+    @windows_only
     def test_decrypt_mode_is_not_filtered(self, tmp_path):
         _touch(tmp_path / "desktop.ini.gfglock")
         _set_attributes(tmp_path / "desktop.ini.gfglock", stat.FILE_ATTRIBUTE_SYSTEM)
@@ -207,14 +219,15 @@ class TestProtectedLocations:
         _touch(system / "Windows" / "a.dll")
         _touch(system / "Program Files" / "b.exe")
         _touch(system / "keep.txt")
-        _touch(system / "pagefile.sys")
-        _set_attributes(system / "pagefile.sys", stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM)
+        if ON_WINDOWS:
+            _touch(system / "pagefile.sys")
+            _set_attributes(system / "pagefile.sys", stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM)
         controller = EncryptController("encrypt")
         notices = _notices(controller)
         controller.addFolder(str(system))
         _wait_for_scan(controller)
         assert _names(controller) == ["keep.txt"]
-        assert notices == ["2 system or app folders and 1 system or app file were left out."]
+        assert notices == ["2 system or app folders" + (" and 1 system or app file" if ON_WINDOWS else "") + " were left out."]
 
 
 class TestFolderScanWorker:

@@ -11,6 +11,7 @@ from PySide6.QtCore import QCoreApplication, QEventLoop, Qt, QThreadPool, QTimer
 from PySide6.QtWidgets import QApplication
 
 from gfglock.controllers import encrypt_ctrl
+from gfglock.system import FILE_MANAGER
 from gfglock.controllers.encrypt_ctrl import EncryptController
 from gfglock.core.file_ops import FileResult
 from gfglock.core.format_v2 import KdfParams, KeyRing
@@ -520,9 +521,9 @@ class TestSummary:
         assert decryptor.summary == "Wrong password. Type it again and press Check."
 
     def test_a_done_row_with_a_reason_shows_both(self, decryptor):
-        decryptor.fileModel.add_scanned([("C:\\x\\old.gfglck", 10)])
-        decryptor._on_file_result("C:\\x\\old.gfglck", "done", "cfb_kept", "The encrypted file was kept",
-                                  "C:\\x\\old.txt")
+        decryptor.fileModel.add_scanned([(os.path.join("x", "old.gfglck"), 10)])
+        decryptor._on_file_result(os.path.join("x", "old.gfglck"), "done", "cfb_kept", "The encrypted file was kept",
+                                  os.path.join("x", "old.txt"))
         assert _rows(decryptor.fileModel) == [("done", "Saved as old.txt. The encrypted file was kept")]
 
     def test_summary_clears_when_the_list_changes(self, encryptor, tmp_path):
@@ -610,55 +611,53 @@ class TestCancel:
 
 
 class TestShowInFolder:
-    """Show in folder asks the shell to select the file; no program is started by name (A3)."""
+    """Show in folder asks the system to select the file."""
 
     @pytest.fixture
-    def shell(self, monkeypatch):
-        fake = MagicMock()
-        fake.ILCreateFromPathW.return_value = 1234
-        monkeypatch.setattr(encrypt_ctrl, "_shell32", fake)
-        return fake
+    def shown(self, monkeypatch):
+        paths = []
+        monkeypatch.setattr(encrypt_ctrl, "show_in_folder", paths.append)
+        return paths
 
     def _row(self, controller, path) -> int:
         controller.fileModel.add_scanned([(str(path), 1)])
         return 0
 
-    def test_selects_the_file_in_explorer(self, encryptor, shell, tmp_path):
-        target = tmp_path / "report, final.txt"  # a comma used to break explorer /select,
+    def test_selects_the_file(self, encryptor, shown, tmp_path):
+        target = tmp_path / "report, final.txt"
         target.write_text("x")
         encryptor.showInFolder(self._row(encryptor, target))
-        shell.ILCreateFromPathW.assert_called_once_with(os.path.normpath(str(target)))
-        shell.SHOpenFolderAndSelectItems.assert_called_once_with(1234, 0, None, 0)
-        shell.ILFree.assert_called_once_with(1234)
+        assert shown == [str(target)]
 
-    def test_a_missing_file_opens_its_folder(self, encryptor, shell, tmp_path, monkeypatch):
+    def test_a_missing_file_opens_its_folder(self, encryptor, shown, tmp_path, monkeypatch):
         opened = []
-        monkeypatch.setattr(encrypt_ctrl.os, "startfile", opened.append, raising=False)
+        monkeypatch.setattr(encrypt_ctrl, "open_path", opened.append)
         encryptor.showInFolder(self._row(encryptor, tmp_path / "gone.txt"))
-        shell.ILCreateFromPathW.assert_not_called()
-        assert opened == [str(tmp_path)]
+        assert opened == [str(tmp_path)] and shown == []
 
-    def test_a_shell_failure_is_a_notice(self, encryptor, shell, tmp_path):
+    def test_a_failure_is_a_notice(self, encryptor, monkeypatch, tmp_path):
         target = tmp_path / "a.txt"
         target.write_text("x")
-        shell.SHOpenFolderAndSelectItems.side_effect = OSError("[WinError -2147024894] not found")
+        monkeypatch.setattr(encrypt_ctrl, "show_in_folder", MagicMock(side_effect=OSError("not found")))
         notices = _notices(encryptor)
         encryptor.showInFolder(self._row(encryptor, target))
-        shell.ILFree.assert_called_once_with(1234)
-        assert notices == ["Couldn't open File Explorer for that file."]
+        assert notices == [f"Couldn't open {FILE_MANAGER} for that file."]
 
-    def test_no_shell_item_is_a_notice(self, encryptor, shell, tmp_path):
-        target = tmp_path / "a.txt"
+    def test_a_decrypted_file_opens_with_a_chosen_app(self, decryptor, monkeypatch, tmp_path):
+        target = tmp_path / "a plan.txt"
         target.write_text("x")
-        shell.ILCreateFromPathW.return_value = None
-        notices = _notices(encryptor)
-        encryptor.showInFolder(self._row(encryptor, target))
-        shell.SHOpenFolderAndSelectItems.assert_not_called()
-        assert notices == ["Couldn't open File Explorer for that file."]
-
-    def test_the_shell_functions_are_declared(self):
-        assert encrypt_ctrl._shell32.SHOpenFolderAndSelectItems.restype is encrypt_ctrl.ctypes.HRESULT
-        assert encrypt_ctrl._shell32.ILCreateFromPathW.restype is encrypt_ctrl.ctypes.c_void_p
+        chosen = []
+        monkeypatch.setattr(encrypt_ctrl, "choose_app", chosen.append)
+        row = self._row(decryptor, target)
+        decryptor.openRowWith(row)
+        assert chosen == []  # not decrypted yet
+        monkeypatch.setattr(decryptor.fileModel, "outputAt", lambda _row: str(target))
+        decryptor.openRowWith(row)
+        assert chosen == [str(target)]
+        target.unlink()
+        notices = _notices(decryptor)
+        decryptor.openRowWith(row)
+        assert chosen == [str(target)] and notices == ["Couldn't open that file. It may have been moved or deleted."]
 
 
 class TestCheckAndWhereResultsGo:

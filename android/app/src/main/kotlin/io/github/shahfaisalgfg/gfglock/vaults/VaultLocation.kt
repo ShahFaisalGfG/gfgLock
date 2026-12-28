@@ -54,10 +54,15 @@ object VaultLocation {
     }
 
     /** The folder the system picker returned, as a path; null for one that isn't on the phone or a drive. */
-    fun folderOf(context: Context, tree: Uri): File? {
-        val id = DocumentsContract.getTreeDocumentId(tree)
+    fun folderOf(context: Context, tree: Uri): File? = pathOf(context, tree.authority, DocumentsContract.getTreeDocumentId(tree))
+
+    /** Where a picked file is on the phone or a drive; null when its address doesn't say. */
+    fun fileOf(context: Context, document: Uri): File? =
+        if (DocumentsContract.isDocumentUri(context, document)) pathOf(context, document.authority, DocumentsContract.getDocumentId(document)) else null
+
+    private fun pathOf(context: Context, authority: String?, id: String): File? {
         if (id.startsWith("raw:")) return File(id.removePrefix("raw:")) // the Downloads provider's own paths
-        if (tree.authority != STORAGE_AUTHORITY) return null
+        if (authority != STORAGE_AUTHORITY) return null
         val (volume, inside) = split(id) ?: return null
         val root = when (volume) {
             "primary" -> Environment.getExternalStorageDirectory()

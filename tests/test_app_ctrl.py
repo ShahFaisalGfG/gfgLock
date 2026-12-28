@@ -1,7 +1,5 @@
 # test_app_ctrl.py - unit tests for gfglock.controllers.app_ctrl
 
-import contextlib
-import ctypes
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from gfglock.config.defaults import AppInfo
 from gfglock.controllers import app_ctrl
-from gfglock.controllers.app_ctrl import AppController, _detect_system_theme
+from gfglock.controllers.app_ctrl import AppController
 from gfglock.core.file_ops import ENCRYPTED_EXTS
 
 
@@ -36,38 +34,19 @@ def stub_settings(monkeypatch):
 @pytest.fixture
 def controller(monkeypatch, stub_settings):
     """AppController with system-theme detection stubbed to 'light'."""
-    monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: "light")
+    monkeypatch.setattr(app_ctrl, "system_theme", lambda: "light")
     return AppController()
-
-
-class TestThemeDetection:
-    """_detect_system_theme() must translate the registry value into light/dark and fail safe."""
-
-    def test_light_value(self, monkeypatch):
-        monkeypatch.setattr(app_ctrl.winreg, "OpenKey", lambda *a, **k: contextlib.nullcontext("key"))
-        monkeypatch.setattr(app_ctrl.winreg, "QueryValueEx", lambda k, n: (1, 1))
-        assert _detect_system_theme() == "light"
-
-    def test_dark_value(self, monkeypatch):
-        monkeypatch.setattr(app_ctrl.winreg, "OpenKey", lambda *a, **k: contextlib.nullcontext("key"))
-        monkeypatch.setattr(app_ctrl.winreg, "QueryValueEx", lambda k, n: (0, 1))
-        assert _detect_system_theme() == "dark"
-
-    def test_missing_registry_value_defaults_light(self, monkeypatch):
-        """A missing registry key (OSError) must fall back to 'light'."""
-        monkeypatch.setattr(app_ctrl.winreg, "OpenKey", MagicMock(side_effect=FileNotFoundError()))
-        assert _detect_system_theme() == "light"
 
 
 class TestConstruction:
     def test_system_theme_resolved(self, monkeypatch, stub_settings):
-        monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: "dark")
+        monkeypatch.setattr(app_ctrl, "system_theme", lambda: "dark")
         assert AppController().currentTheme == "dark"
 
     def test_explicit_theme_bypasses_detection(self, monkeypatch, stub_settings):
         store, _ = stub_settings
         store["theme"] = "dark"
-        monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: pytest.fail("detection must not run"))
+        monkeypatch.setattr(app_ctrl, "system_theme", lambda: pytest.fail("detection must not run"))
         assert AppController().currentTheme == "dark"
 
 
@@ -83,7 +62,7 @@ class TestDetectTheme:
     """detectTheme() re-reads settings/registry and emits only on change."""
 
     def test_emits_when_theme_changes(self, controller, monkeypatch):
-        monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: "dark")
+        monkeypatch.setattr(app_ctrl, "system_theme", lambda: "dark")
         spy = MagicMock()
         controller.themeChanged.connect(spy)
         controller.detectTheme()
@@ -101,32 +80,16 @@ class TestAnimations:
     """Theme.motion follows Windows' Animation effects, read again when a window regains focus."""
 
     def test_controls_stop_moving_when_windows_animations_are_off(self, monkeypatch, stub_settings):
-        monkeypatch.setattr(app_ctrl, "_detect_system_theme", lambda: "light")
-        monkeypatch.setattr(app_ctrl, "_system_animations", lambda: True)
+        monkeypatch.setattr(app_ctrl, "system_theme", lambda: "light")
+        monkeypatch.setattr(app_ctrl, "animations_on", lambda: True)
         controller = AppController()
         assert controller.animations
         changes = []
         controller.animationsChanged.connect(lambda: changes.append(controller.animations))
-        monkeypatch.setattr(app_ctrl, "_system_animations", lambda: False)
+        monkeypatch.setattr(app_ctrl, "animations_on", lambda: False)
         controller.detectTheme()
         controller.detectTheme()
         assert changes == [False] and not controller.animations
-
-    def test_the_setting_is_read_from_windows(self, monkeypatch):
-        calls = []
-
-        def system_parameters(action, _param, value, _flags):
-            calls.append(action)
-            ctypes.cast(value, ctypes.POINTER(ctypes.c_int)).contents.value = 0
-            return 1
-
-        monkeypatch.setattr(app_ctrl, "_SystemParametersInfoW", system_parameters)
-        assert app_ctrl._system_animations() is False
-        assert calls == [0x1042]  # SPI_GETCLIENTAREAANIMATION
-
-    def test_a_failed_read_keeps_animations_on(self, monkeypatch):
-        monkeypatch.setattr(app_ctrl, "_SystemParametersInfoW", lambda *args: 0)
-        assert app_ctrl._system_animations() is True
 
 
 class TestSavedTheme:
@@ -177,12 +140,10 @@ class TestScreens:
 
 
 class TestKeyboard:
-    @pytest.mark.parametrize("state, expected", [(0x0001, True), (0x0000, False), (-0x7FFF, True), (-0x8000, False)])
-    def test_caps_lock_reads_the_toggle_bit(self, controller, monkeypatch, state, expected):
-        keys: list[int] = []
-        monkeypatch.setattr(app_ctrl, "_GetKeyState", lambda key: keys.append(key) or state)
-        assert controller.capsLockOn() is expected
-        assert keys == [0x14]  # VK_CAPITAL
+    @pytest.mark.parametrize("on", [True, False])
+    def test_caps_lock_comes_from_the_system(self, controller, monkeypatch, on):
+        monkeypatch.setattr(app_ctrl, "caps_lock_on", lambda: on)
+        assert controller.capsLockOn() is on
 
 
 class TestEncryptedExtensions:

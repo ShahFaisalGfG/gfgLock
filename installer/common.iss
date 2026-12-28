@@ -189,8 +189,13 @@ Root: HKA; Subkey: "Software\Classes\AllFileSystemObjects\shell\gfgLockDecrypt";
 Root: HKA; Subkey: "Software\Classes\AllFileSystemObjects\shell\gfgLockDecrypt"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{#DecryptClsid}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\AllFileSystemObjects\shell\gfgLockDecrypt\command"; ValueType: expandsz; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" decrypt ""%1"""; Flags: uninsdeletekey
 
+; The app starts through Explorer. Setup turns on Windows' RedirectionGuard for itself, and every program it
+; starts inherits that: a vault open in a folder would then refuse to open (error 448, an untrusted mount point).
+#define UpdateRelaunchFile "{win}\explorer.exe"
+#define UpdateRelaunchParams """""{app}\" + MyAppExeName + """"""
+
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{#UpdateRelaunchFile}"; Parameters: "{#UpdateRelaunchParams}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 Filename: "{#RepoUrl}"; Description: "View README on GitHub"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
 [UninstallDelete]

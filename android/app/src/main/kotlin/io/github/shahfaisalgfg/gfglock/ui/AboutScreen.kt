@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -15,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gfgroyal.kit.AboutLink
 import com.gfgroyal.kit.AboutPage
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.PillButton
 import com.gfgroyal.kit.PillKind
 import io.github.shahfaisalgfg.gfglock.BuildConfig
@@ -36,19 +38,22 @@ fun AboutScreen(update: UpdateState, onCheck: () -> Unit, say: (String) -> Unit,
         version = stringResource(R.string.version, BuildConfig.VERSION_NAME),
         author = stringResource(R.string.author),
         links = listOf(
-            AboutLink(icon(R.drawable.ic_shield), stringResource(R.string.privacy_policy)) { browse("${AppUpdates.REPO_URL}/blob/main/PRIVACY.md") },
+            AboutLink(GfgIcons.Shield, stringResource(R.string.privacy_policy)) { browse("${AppUpdates.REPO_URL}/blob/main/PRIVACY.md") },
             // The Android app's own list: it includes software the desktop app doesn't.
-            AboutLink(icon(R.drawable.ic_description), stringResource(R.string.licences), stringResource(R.string.licence)) {
+            AboutLink(GfgIcons.Document, stringResource(R.string.licences), stringResource(R.string.licence)) {
                 browse("${AppUpdates.REPO_URL}/blob/main/android/THIRD_PARTY_NOTICES.md")
             },
-            AboutLink(icon(R.drawable.ic_bug), stringResource(R.string.report_problem)) { browse("${AppUpdates.REPO_URL}/issues/new") },
-            AboutLink(icon(R.drawable.ic_code), stringResource(R.string.source_code)) { browse(AppUpdates.REPO_URL) },
+            AboutLink(GfgIcons.Bug, stringResource(R.string.report_problem)) { browse("${AppUpdates.REPO_URL}/issues/new") },
+            AboutLink(GfgIcons.Code, stringResource(R.string.source_code)) { browse(AppUpdates.REPO_URL) },
         ),
         back = icon(R.drawable.ic_arrow_back),
         backLabel = stringResource(R.string.back),
         onBack = onBack,
         contentPadding = contentPadding,
-    ) { UpdateControls(update, onCheck, onView = { browse(AppUpdates.releasePage(it)) }) }
+    ) {
+        val fromPlay = remember { AppUpdates.fromPlay(context) }
+        UpdateControls(update, if (fromPlay) ({ browse(AppUpdates.PLAY_PAGE) }) else onCheck, onView = { browse(AppUpdates.releasePage(it)) })
+    }
 }
 
 /** The update check's button, or the way to the new version, and how the last check ended. */

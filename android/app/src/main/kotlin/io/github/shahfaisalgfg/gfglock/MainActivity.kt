@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfgroyal.kit.FloatingNavBar
+import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgMotion
 import com.gfgroyal.kit.GfgSnackbarHost
 import com.gfgroyal.kit.LargeTitleScaffold
@@ -67,28 +69,32 @@ import io.github.shahfaisalgfg.gfglock.ui.FolderActions
 import io.github.shahfaisalgfg.gfglock.ui.FolderScreen
 import io.github.shahfaisalgfg.gfglock.ui.GfgLockTheme
 import io.github.shahfaisalgfg.gfglock.ui.HomeScreen
-import io.github.shahfaisalgfg.gfglock.ui.KeepRunningQuestion
 import io.github.shahfaisalgfg.gfglock.ui.MainViewModel
 import io.github.shahfaisalgfg.gfglock.ui.OpenWithSheet
+import io.github.shahfaisalgfg.gfglock.ui.OriginalsQuestion
 import io.github.shahfaisalgfg.gfglock.ui.PendingFiles
 import io.github.shahfaisalgfg.gfglock.ui.SecurityHero
 import io.github.shahfaisalgfg.gfglock.ui.SelectionBar
 import io.github.shahfaisalgfg.gfglock.ui.SettingsScreen
 import io.github.shahfaisalgfg.gfglock.ui.UnlockDialog
+import io.github.shahfaisalgfg.gfglock.ui.VaultSelectionBar
 import io.github.shahfaisalgfg.gfglock.ui.VaultsTab
 import io.github.shahfaisalgfg.gfglock.ui.VaultsViewModel
 import io.github.shahfaisalgfg.gfglock.ui.browserStart
 import io.github.shahfaisalgfg.gfglock.ui.hexGrid
 import io.github.shahfaisalgfg.gfglock.ui.hexGridColor
-import io.github.shahfaisalgfg.gfglock.ui.icon
 import io.github.shahfaisalgfg.gfglock.ui.openAccessSettings
 import io.github.shahfaisalgfg.gfglock.ui.openItem
+import io.github.shahfaisalgfg.gfglock.ui.secureWindow
 import io.github.shahfaisalgfg.gfglock.ui.selectedText
 import io.github.shahfaisalgfg.gfglock.ui.summary
-import io.github.shahfaisalgfg.gfglock.ui.secureWindow
 import io.github.shahfaisalgfg.gfglock.vaults.VaultInfo
+import kotlinx.coroutines.launch
 
 private const val SPLASH_FADE_MS = 220L
+
+/** What is at the bottom: the tabs, or what can be done with the files selected. */
+private enum class Bar { TABS, FOLDER, VAULT }
 
 // A FragmentActivity: the biometric prompt needs one.
 class MainActivity : FragmentActivity() {
@@ -150,6 +156,7 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
     val vaultList = rememberLazyListState()
     val vaultBrowser = rememberLazyListState()
     val settingsScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     var unlockFor by remember { mutableStateOf<VaultInfo?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
 
@@ -170,6 +177,8 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
         said = finished.summary(context.resources)
         BatchHub.dismiss()
     }
+    // Files added to a vault can be gone from the folder shown.
+    LaunchedEffect(vaultsUi.busy) { if (vaultsUi.busy == null) browserModel.reload() }
     LaunchedEffect(said) {
         said?.let {
             snackbar.showSnackbar(it)
@@ -186,10 +195,10 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
             }
         }
 
-    /** All files access: the system page on Android 11 and newer (the explainer first, once); the permissions before. */
+    /** All files access: the system page on Android 11 and newer, the permissions before. */
     val allowAccess = {
         if (Build.VERSION.SDK_INT >= 30) {
-            browserModel.askAccess { openAccessSettings(context) }
+            openAccessSettings(context)
         } else {
             legacyAccess.launch(Storage.LEGACY_PERMISSIONS)
         }
@@ -198,9 +207,9 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
         open = { openItem(context, browserModel, it) })
 
     val tabs = listOf(
-        NavItem(stringResource(R.string.tab_files), icon(R.drawable.ic_file)),
-        NavItem(stringResource(R.string.tab_vaults), icon(R.drawable.ic_lock)),
-        NavItem(stringResource(R.string.tab_settings), icon(R.drawable.ic_settings)),
+        NavItem(stringResource(R.string.tab_files), GfgIcons.File),
+        NavItem(stringResource(R.string.tab_vaults), GfgIcons.Lock),
+        NavItem(stringResource(R.string.tab_settings), GfgIcons.Settings),
     )
     val browsing = vaultsUi.browsing
     val folderOpen = tab == 0 && browser.browsing
@@ -212,7 +221,7 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
     BackHandler(folderOpen) { browserModel.up() }
     LargeTitleScaffold(
         title = when {
-            tab == 1 && browsing != null -> browsing.name
+            tab == 1 && browsing != null -> if (browsing.selecting) selectedText(browsing) else browsing.name
             folderOpen && browser.selecting -> selectedText(browser)
             folderOpen -> browser.trail.last().label
             else -> "" // the bar below names the tabs
@@ -227,11 +236,27 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
         bottomBar = {
             // While files are selected, what can be done with them takes the tabs' place.
             AnimatedContent(
-                targetState = folderOpen && browser.selecting,
+                targetState = if (folderOpen && browser.selecting) Bar.FOLDER else if (tab == 1 && browsing?.selecting == true) Bar.VAULT else Bar.TABS,
                 transitionSpec = { fadeIn(GfgMotion.fade()) togetherWith fadeOut(GfgMotion.fade()) },
                 label = "bar",
-            ) { selecting ->
-                if (selecting) SelectionBar(browserModel, browser, folderActions) else FloatingNavBar(tabs, tab, onSelect = { tab = it })
+            ) { bar ->
+                when (bar) {
+                    Bar.FOLDER -> SelectionBar(browserModel, browser, folderActions)
+                    Bar.VAULT -> browsing?.let { VaultSelectionBar(vaultsModel, it) }
+                    Bar.TABS -> FloatingNavBar(tabs, tab, onSelect = { chosen ->
+                        // The tab already shown goes back to its start: out of an open folder or vault, or to the top.
+                        if (chosen != tab) tab = chosen
+                        else if (folderOpen) browserModel.close()
+                        else if (tab == 1 && browsing != null) vaultsModel.close()
+                        else scope.launch {
+                            when (tab) {
+                                0 -> filesList.animateScrollToItem(0)
+                                1 -> vaultList.animateScrollToItem(0)
+                                else -> settingsScroll.animateScrollTo(0)
+                            }
+                        }
+                    })
+                }
             }
         },
         snackbarHost = { GfgSnackbarHost(snackbar) },
@@ -274,7 +299,7 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
                                 browser.locations.isNotEmpty() -> R.string.file_access_added
                                 else -> R.string.file_access_off
                             }),
-                            onFileAccess = { if (Build.VERSION.SDK_INT >= 30 && browser.access) openAccessSettings(context) else allowAccess() },
+                            onFileAccess = allowAccess,
                             onChooseFolder = { folderPicker.launch(null) },
                             checks = Checkup.run(vaults, Settings(context).recoverySaved, biometric, home.secureWindows),
                             onFix = { item ->
@@ -292,11 +317,11 @@ private fun App(model: MainViewModel, vaultsModel: VaultsViewModel, browserModel
         }
     }
 
-    BrowserSheets(browserModel, browser, folderActions, vaults, onAccess = { if (Build.VERSION.SDK_INT >= 30) openAccessSettings(context) }) { vault, items ->
-        browserModel.vaultFiles(items) { uris -> if (!vaultsModel.addFilesTo(vault.id, uris)) unlockFor = vault }
+    BrowserSheets(browserModel, browser, folderActions, vaults) { vault, items ->
+        browserModel.vaultFiles(items) { files -> if (!vaultsModel.addFilesTo(vault.id, files)) unlockFor = vault }
     }
     OpenWithSheet(vaultsModel::say)
-    KeepRunningQuestion(vaults.filter { it.open }.map { it.id }, busy = unlockFor != null || vaultsUi.recoveryKey != null || vaultsUi.busy != null)
+    OriginalsQuestion(vaultsModel, vaultsUi.askToRemove)
     unlockFor?.let { vault ->
         UnlockDialog(vaultsModel, vault, onDone = { unlockFor = null }, onCancel = { vaultsModel.dropPendingAdd(); unlockFor = null })
     }

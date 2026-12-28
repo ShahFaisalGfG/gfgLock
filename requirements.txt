@@ -11,7 +11,7 @@ pyinstaller==6.22.3
 pybind11==3.1.0
 pytest==9.1.1
 #
-# What the packages above install with them, pinned too (pip freeze, Python 3.12, Windows x64)
+# What the packages above install with them, pinned too (pip freeze, Python 3.12, x64)
 PySide6_Addons==6.11.2
 PySide6_Essentials==6.11.2
 shiboken6==6.11.2
@@ -19,11 +19,11 @@ cffi==2.1.1
 pycparser==3.0
 altgraph==0.17.5
 packaging==26.3
-pefile==2024.8.26
+pefile==2024.8.26; sys_platform == "win32"
 pyinstaller-hooks-contrib==2026.7
-pywin32-ctypes==0.2.3
+pywin32-ctypes==0.2.3; sys_platform == "win32"
 setuptools==84.0.0
-colorama==0.4.6
+colorama==0.4.6; sys_platform == "win32"
 iniconfig==2.3.0
 pluggy==1.6.0
 Pygments==2.21.0

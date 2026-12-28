@@ -106,6 +106,32 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+  linux:
+    # gfgLock for Linux, tested in the container it is built in, whose Ubuntu 22.04 libraries are old enough for every
+    # distribution gfgLock supports (scripts/linux/Dockerfile).
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Check no staging update feed is present
+        run: test ! -e gfglock/config/update_staging.py
+
+      - name: Build the container
+        run: docker build -f scripts/linux/Dockerfile -t gfg-linux .
+
+      - name: Build the native engine
+        run: docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build_native.sh
+
+      # With /dev/fuse, so the tests open vaults as folders, as the app does.
+      - name: Run tests with the native engine
+        run: >-
+          docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined
+          -v "$PWD:/src" gfg-linux sh scripts/linux/test.sh
+
   android:
     # gfgLock for Android reads and writes the desktop's files and vaults. The vectors the desktop's
     # Python code makes (scripts/make_test_vectors.py) must be current, the Kotlin format module must
