@@ -1,5 +1,4 @@
 import pytest
-from PySide6.QtWidgets import QApplication
 
 from gfglock.core.format_v2 import KdfParams, KeyRing
 from gfglock.utils import paths, settings
@@ -21,6 +20,9 @@ def isolated_data(monkeypatch, tmp_path_factory):
 @pytest.fixture(scope="session")
 def qapp():
     """The suite's one QApplication."""
+    # Imported here: the Android check in CI uses these fixtures on a machine without Qt's graphics libraries.
+    from PySide6.QtWidgets import QApplication
+
     return QApplication.instance() or QApplication([])
 
 
