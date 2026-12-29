@@ -58,6 +58,8 @@ You need JDK 21 (`JAVA_HOME`) and the Android SDK with NDK 27.1.12297006 and CMa
 
 A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. `:app:bundleRelease` makes the bundle for Google Play; [gfgLock on Google Play](docs/google-play.md) has the listing, the answers for its forms, and the closed test, and [gfgLock on F-Droid](docs/f-droid.md) the recipe.
 
+A push of the tag `android-vX.Y.Z` publishes the version on GitHub: `.github/workflows/android-release.yml` checks that the tag names the app's version, runs the tests, builds and signs the APK, and makes the release with `release_notes/release_notes_android_vX.Y.Z.md`. It needs the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `RELEASE_PAT` on GitHub.
+
 ## Tests
 
 ```powershell

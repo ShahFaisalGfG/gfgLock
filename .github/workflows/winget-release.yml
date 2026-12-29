@@ -21,7 +21,8 @@ env:
 jobs:
   publish:
     runs-on: windows-2025
-    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    # Not for the Android releases, which are tagged android-v.
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && startsWith(github.event.release.tag_name, 'v'))
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.event.release.tag_name }}
     steps:
