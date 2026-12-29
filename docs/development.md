@@ -60,6 +60,8 @@ The second command builds the native engine, the AppImage, and the `.deb` into `
 
 Code for one system lives in modules of its own, which the shared code picks between: `gfglock/system/` for what the desktop offers (the trash, notifications, signing out), `gfglock/services/vault_fuse.py` and `vault_drive.py` for a vault's folder, and `native/` for the encryption, which is the same C++ on both.
 
+The installers have a test of their own on GitHub's machines (`installers.yml`, on every push to `dev` that changes them): `scripts/test_installers.ps1` installs the released version, updates it, starts the app, runs the command line, uninstalls, and installs again, for one user and for all users. Raise the released version in the workflow after each release.
+
 ## Signing Releases
 
 The release workflow signs through SignPath when the repository has the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_POLICY_SLUG` and the secret `SIGNPATH_API_TOKEN`; without them it publishes unsigned files. The policy releases are signed under is the README's [Code Signing Policy](../readme.md#code-signing-policy). Each release makes two signing requests, and each waits up to two hours for approval in SignPath:

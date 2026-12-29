@@ -217,6 +217,33 @@ class CrashTest {
     }
 
     @Test
+    fun `a file cut off while it was added never joins and is cleaned up`() {
+        val folder = vault("cut-off", takesLockedFiles = true)
+        val inbox = File(folder, "inbox")
+        val data = Vectors.pattern("film", 3_000_000)
+        val seen = ArrayList<Any>()
+        val whole = Vault.open(folder).addLocked(ByteArrayInputStream(data), "film.mkv", 1, 1, progress = { _, _ ->
+            if (seen.isEmpty()) { // while it is written, as by Media Downloader into an open vault
+                unlock(folder).use { seen.add(it.absorbInbox().size) }
+                seen.add(Vault.open(folder).pendingInbox())
+                seen.add(inbox.list()!!.size)
+            }
+        })
+        assertEquals(listOf<Any>(0, 0, 1), seen)
+        assertEquals(1, Vault.open(folder).pendingInbox())
+        val part = File(whole.path + ".part") // as a kill leaves it
+        assertTrue(whole.renameTo(part))
+        unlock(folder).use {
+            assertEquals(0, it.absorbInbox().size)
+            assertTrue(part.exists()) // it may still be written
+            assertTrue(part.setLastModified(System.currentTimeMillis() - 7_200_000))
+            assertEquals(0, it.absorbInbox().size)
+            assertEquals(0, it.index.files().size)
+        }
+        assertEquals(0, inbox.list()!!.size)
+    }
+
+    @Test
     fun `a file that was listed but not moved joins once`() {
         val folder = vault("listed", takesLockedFiles = true)
         val waiting = Vault.open(folder).addLocked(ByteArrayInputStream(byteArrayOf(1, 2, 3)), "song.mp3", 1, 1)

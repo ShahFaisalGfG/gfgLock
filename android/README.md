@@ -56,7 +56,7 @@ You need JDK 21 (`JAVA_HOME`) and the Android SDK with NDK 27.1.12297006 and CMa
 .\gradlew.bat :app:assembleDebug
 ```
 
-A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. `:app:bundleRelease` makes the bundle for Google Play; [gfgLock on Google Play](docs/google-play.md) has the listing, the answers for its forms, and the closed test.
+A release build is signed with the upload key when `GFGLOCK_ANDROID_KEYSTORE`, `GFGLOCK_ANDROID_KEYSTORE_PASSWORD`, `GFGLOCK_ANDROID_KEY_ALIAS`, and `GFGLOCK_ANDROID_KEY_PASSWORD` are set; without them it is left unsigned. `:app:bundleRelease` makes the bundle for Google Play; [gfgLock on Google Play](docs/google-play.md) has the listing, the answers for its forms, and the closed test, and [gfgLock on F-Droid](docs/f-droid.md) the recipe.
 
 ## Tests
 

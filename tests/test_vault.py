@@ -4,9 +4,11 @@ the two kinds of vault and the inbox, and tampering."""
 import contextlib
 import errno
 import json
+import os
 import random
 import secrets
 import struct
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -798,6 +800,45 @@ def test_a_waiting_file_cant_take_the_place_of_one_in_the_vault(open_vault, tmp_
         assert [e.path for e in again.index.files()] == ["contract.pdf"]
         assert mine.exists() is not deleted and (deleted or mine.read_bytes() == kept)
         again.close()
+
+
+def test_a_file_cut_off_while_it_was_added_never_joins_and_is_cleaned_up(open_vault, tmp_path, monkeypatch) -> None:
+    """Killed in the middle of `vault add`: no empty file with its name, nothing said to be waiting, no space kept."""
+    unlocked, _recovery = open_vault
+    unlocked.close()
+    locked = Vault.open(unlocked.folder)
+    film, seen = sample(tmp_path, "film.mkv", 9_000_000), []
+
+    def look(done: int, _total: int) -> None:  # while it is written, as by Media Downloader into an open vault
+        if not seen:
+            again = Vault.open(unlocked.folder).unlock("correct horse")
+            seen.append((again.absorb_inbox(), locked.pending_inbox(), len(list((unlocked.folder / "inbox").iterdir()))))
+            again.close()
+
+    locked.add_locked(film, progress=look)
+    assert seen == [([], 0, 1)] and locked.pending_inbox() == 1
+    whole = next((unlocked.folder / "inbox").iterdir())
+    part = whole.rename(whole.with_name(whole.name + ".part"))  # as a kill leaves it
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    assert again.absorb_inbox() == [] and part.exists()  # it may still be written
+    os.utime(part, (time.time() - 7200,) * 2)
+    assert again.absorb_inbox() == [] and not part.exists() and list(again.index.files()) == []
+    again.close()
+
+
+def test_only_one_of_the_waiting_files_that_share_an_id_ever_gets_a_key(open_vault, tmp_path) -> None:
+    """A second one with a key could take the first one's place later."""
+    unlocked, _recovery = open_vault
+    unlocked.close()
+    public_key, file_id = Vault.open(unlocked.folder).header.public_key, secrets.token_bytes(16)
+    for name in ("first.txt", "second.txt"):
+        _send(unlocked.folder, public_key, name, name.encode() * 100, file_id)
+    again = Vault.open(unlocked.folder).unlock("correct horse")
+    joined = again.absorb_inbox()
+    assert len(joined) == 1
+    blob_path(unlocked.folder, file_id).unlink()
+    assert again.absorb_inbox() == [] and not blob_path(unlocked.folder, file_id).exists()
+    again.close()
 
 
 def test_a_waiting_file_with_an_unusable_key_is_left_alone(open_vault, tmp_path) -> None:

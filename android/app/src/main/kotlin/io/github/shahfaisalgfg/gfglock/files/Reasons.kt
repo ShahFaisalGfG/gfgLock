@@ -5,6 +5,7 @@ package io.github.shahfaisalgfg.gfglock.files
 
 import io.github.shahfaisalgfg.gfglock.format.ENGINE_STOPPED
 import io.github.shahfaisalgfg.gfglock.format.GfgFiles
+import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 
 /** A kind of outcome for one file, with its sentence. */
 enum class Reason(val sentence: String) {
@@ -51,3 +52,6 @@ enum class Reason(val sentence: String) {
         }
     }
 }
+
+/** The message as a sentence of its own: the formats' messages start in lower case, to go after a file's name. */
+fun GfgLockException.sentence(): String = message.orEmpty().replaceFirstChar(Char::uppercase)

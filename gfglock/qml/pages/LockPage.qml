@@ -130,6 +130,7 @@ Item {
 
     FileDialog {
         id: filePicker
+        currentFolder: appController.documentsFolder
         title: page.encrypting ? "Choose files to encrypt" : "Choose encrypted files to decrypt"
         fileMode: FileDialog.OpenFiles
         nameFilters: page.encrypting
@@ -140,6 +141,7 @@ Item {
 
     FolderDialog {
         id: folderPicker
+        currentFolder: appController.documentsFolder
         title: page.encrypting ? "Encrypt every file in a folder (including subfolders)"
                                : "Decrypt every gfgLock file in a folder (including subfolders)"
         onAccepted: page.controller.addFolder(selectedFolder.toString())
@@ -147,6 +149,7 @@ Item {
 
     FolderDialog {
         id: outputPicker
+        currentFolder: appController.documentsFolder
         title: page.encrypting ? "Save the encrypted files in this folder" : "Save the decrypted files in this folder"
         onAccepted: page._rememberOutput(keepSwitch.checked, selectedFolder.toString())
     }

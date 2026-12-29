@@ -32,7 +32,9 @@ import hmac
 import json
 import os
 import time
+from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -57,6 +59,10 @@ _PRIVATE_AAD = b"gfgLock vault private key"
 _NAME_AAD = b"gfgLock vault name"
 _NAME_KEY = b"gfgLock vault name key"
 _COPY_STEP = CHUNK_SIZE * 16
+# A file being added to a locked vault, until it is whole; one untouched this long was cut off.
+_PART_SUFFIX = ".part"
+_PART_KEPT_S = 3600
+_JOINING_AT_ONCE = 8
 
 Progress = Callable[[int, int], None]  # (bytes done, bytes in all)
 Stop = Callable[[], bool]
@@ -302,16 +308,43 @@ class Vault:
         path = f"{clean_path(into)}/{name}" if clean_path(into) else name
         stat = source.stat()
         target = self.folder / "inbox" / token_bytes(ID_SIZE).hex()
-        blob = Blob.create_sealed(target, self.header.public_key, BlobMeta(clean_path(path), stat.st_mtime_ns, stat.st_ctime_ns))
-        return _copy_into(source, blob, target, progress, stop)
+        # Under its final name only once it is whole: an unlock could take a file still being written, or one
+        # that was cut off, for an empty one.
+        part = target.with_name(target.name + _PART_SUFFIX)
+        blob = Blob.create_sealed(part, self.header.public_key, BlobMeta(clean_path(path), stat.st_mtime_ns, stat.st_ctime_ns))
+        os.replace(_copy_into(source, blob, part, progress, stop), target)
+        return target
 
     def pending_inbox(self) -> int:
         """How many files wait in the inbox for the next unlock (none for a sealed vault, which never
         takes them)."""
-        inbox = self.folder / "inbox"
-        if not self.takes_locked_files or not inbox.is_dir():
-            return 0
-        return sum(1 for p in inbox.iterdir() if p.is_file())
+        return len(_waiting(self.folder)) if self.takes_locked_files else 0
+
+
+def _waiting(folder: Path) -> list[Path]:
+    """The whole files in a vault's inbox, without the ones still being written."""
+    inbox = folder / "inbox"
+    if not inbox.is_dir():
+        return []
+    return sorted(p for p in inbox.iterdir() if p.is_file() and p.suffix != _PART_SUFFIX)
+
+
+def _id_of(sealed: Path) -> bytes:
+    """A waiting file's id; b"" when it can't be read."""
+    try:
+        return Blob.read_id(sealed)[0]
+    except (BlobError, OSError):
+        return b""
+
+
+def _drop_cut_off(folder: Path) -> None:
+    """Delete what an add that was cut off (a crash, a power cut) left in the inbox. One still being written
+    changes all the time, so its age tells them apart."""
+    oldest = time.time() - _PART_KEPT_S
+    for part in (folder / "inbox").glob(f"*{_PART_SUFFIX}"):
+        with contextlib.suppress(OSError):
+            if part.stat().st_mtime < oldest:
+                part.unlink()
 
 
 def _seal_name(master: bytes, vault_id: bytes, name: str) -> bytes:
@@ -591,21 +624,26 @@ class UnlockedVault:
     def absorb_inbox(self) -> list[Entry]:
         """Move files added while the vault was locked into its folders; returns them. A sealed vault
         has no private key, so anything in its inbox stays there unopened (see foreign_inbox)."""
-        inbox = self.folder / "inbox"
-        if not inbox.is_dir() or self._private is None:
+        if self._private is None:
             return []
+        _drop_cut_off(self.folder)
+        waiting = _waiting(self.folder)
         added = []
         listed = {e.file_id: e for e in self.index.files()}
-        for sealed in sorted(inbox.iterdir()):
-            if not sealed.is_file():
-                continue
+        # Each file's new key waits for the disk; side by side, thousands of files join in half the time. Files that
+        # share an id take their turn below: only one of them may get a key.
+        if len(waiting) > 1:
+            with ThreadPoolExecutor(_JOINING_AT_ONCE) as pool:
+                ids = list(pool.map(_id_of, waiting))
+                shared = Counter(ids)
+                list(pool.map(lambda sealed: self._take_key(sealed, listed),
+                              [sealed for sealed, file_id in zip(waiting, ids) if shared[file_id] == 1]))
+        for sealed in waiting:
             try:
-                file_id, kind = Blob.read_id(sealed)
-                entry = listed.get(file_id.hex())
-                target = blob_path(self.folder, file_id)
-                if target.exists() or (entry is not None and kind != KIND_MASTER):
-                    continue  # anyone can put a file here: it may not take the place of one in the vault
-                Blob.rewrap(sealed, self._master, self._private)
+                file_id = self._take_key(sealed, listed)
+                if file_id is None:
+                    continue
+                entry, target = listed.get(file_id.hex()), blob_path(self.folder, file_id)
                 meta = Blob.read_meta(sealed, self._master)[2]
                 with Blob.open(sealed, self._master) as blob:
                     size, version = blob.size, blob.version
@@ -624,6 +662,19 @@ class UnlockedVault:
             added.append(entry)
         return added
 
+    def _take_key(self, sealed: Path, listed: dict[str, Entry]) -> bytes | None:
+        """Give a waiting file its key in this vault; returns its id. None when it can't join: it is damaged, isn't
+        for this vault, or has the id of a file in the vault, whose place it may not take (anyone can put a file here)."""
+        try:
+            file_id, kind = Blob.read_id(sealed)
+            if blob_path(self.folder, file_id).exists() or (file_id.hex() in listed and kind != KIND_MASTER):
+                return None
+            if self._private is not None:
+                Blob.rewrap(sealed, self._master, self._private)
+            return file_id
+        except (BlobError, VaultKeyError, OSError):
+            return None
+
     def _list_received(self, entry: Entry) -> Entry | None:
         """List a file from the inbox where it asks to be, or else in the top folder: whoever sent it didn't see
         what the vault holds, and may have made its path up. None when no name is left for it."""
@@ -637,10 +688,7 @@ class UnlockedVault:
     def foreign_inbox(self) -> int:
         """How many files wait in the inbox of a sealed vault: they were put there outside gfgLock and
         are never added."""
-        inbox = self.folder / "inbox"
-        if self._private is not None or not inbox.is_dir():
-            return 0
-        return sum(1 for p in inbox.iterdir() if p.is_file())
+        return len(_waiting(self.folder)) if self._private is None else 0
 
     def repair(self) -> tuple[int, int]:
         """Rebuild the folder tree from the blobs; returns (files found, files that couldn't be read)."""

@@ -15,7 +15,7 @@ VAULTS
 • Other apps can read a file you open but not change it, unless you let them
 
 THE SAME FILES ON YOUR PC
-gfgLock for Windows opens the same encrypted files and the same vaults.
+gfgLock for Windows and for Linux opens the same encrypted files and the same vaults.
 
 SECURITY
 • AES-256-GCM or ChaCha20-Poly1305, with keys made from your password by Argon2id

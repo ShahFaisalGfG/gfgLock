@@ -306,16 +306,18 @@ public class Vault(public val folder: File, public val header: VaultHeader) {
         val folderPath = VaultPaths.clean(into)
         val path = if (folderPath.isNotEmpty()) "$folderPath/$name" else name
         val target = File(File(folder, "inbox"), randomBytes(VaultHeader.ID_SIZE).toHex())
-        val blob = Blob.createSealed(target, header.publicKey, BlobMeta(VaultPaths.clean(path), mtimeNs, ctimeNs))
-        copyInto(source, blob, target, size, progress, stop)
+        // Under its final name only once it is whole: an unlock could take a file still being written, or one
+        // that was cut off, for an empty one.
+        val part = File(target.path + PART_SUFFIX)
+        val blob = Blob.createSealed(part, header.publicKey, BlobMeta(VaultPaths.clean(path), mtimeNs, ctimeNs))
+        copyInto(source, blob, part, size, progress, stop)
+        Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         return target
     }
 
     /** How many files wait in the inbox for the next unlock (none for a sealed vault, which never takes them). */
     public fun pendingInbox(): Int {
-        val inbox = File(folder, "inbox")
-        if (!takesLockedFiles || !inbox.isDirectory) return 0
-        return inbox.listFiles()?.count { it.isFile } ?: 0
+        return if (takesLockedFiles) waiting(folder).size else 0
     }
 
     public companion object {
@@ -326,6 +328,23 @@ public class Vault(public val folder: File, public val header: VaultHeader) {
         internal val NAME_AAD = "gfgLock vault name".toByteArray()
         internal val NAME_KEY = "gfgLock vault name key".toByteArray()
         internal const val COPY_STEP = Blob.CHUNK_SIZE * 16
+
+        // A file being added to a locked vault, until it is whole; one untouched this long was cut off.
+        private const val PART_SUFFIX = ".part"
+        private const val PART_KEPT_MS = 3_600_000L
+
+        /** The whole files in a vault's inbox, without the ones still being written. */
+        internal fun waiting(folder: File): List<File> =
+            File(folder, "inbox").listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(PART_SUFFIX) }.sortedBy { it.name.lowercase() }
+
+        /**
+         * Delete what an add that was cut off (a crash, an empty battery) left in the inbox. One still being
+         * written changes all the time, so its age tells them apart.
+         */
+        internal fun dropCutOff(folder: File) {
+            val oldest = System.currentTimeMillis() - PART_KEPT_MS
+            File(folder, "inbox").listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.lastModified() < oldest }.orEmpty().forEach { it.delete() }
+        }
 
         /** True when the folder holds a vault header. */
         public fun isVault(folder: File): Boolean = VaultHeader.NAMES.any { File(folder, it).isFile }
@@ -652,13 +671,11 @@ public class UnlockedVault internal constructor(
      * has no private key, so anything in its inbox stays there unopened (see [foreignInbox]).
      */
     public fun absorbInbox(): List<Entry> = withKeys {
-        val inbox = File(folder, "inbox")
-        val private = privateKey
-        if (!inbox.isDirectory || private == null) return emptyList()
+        val private = privateKey ?: return emptyList()
+        Vault.dropCutOff(folder)
         val added = ArrayList<Entry>()
         val listed = index.files().associateBy { it.fileId }
-        for (sealed in inbox.listFiles().orEmpty().sortedBy { it.name.lowercase() }) {
-            if (!sealed.isFile) continue
+        for (sealed in Vault.waiting(folder)) {
             val fileId: ByteArray
             val known: Entry?
             val target: File
@@ -713,9 +730,7 @@ public class UnlockedVault internal constructor(
 
     /** How many files wait in the inbox of a sealed vault: put there outside gfgLock, never added. */
     public fun foreignInbox(): Int {
-        val inbox = File(folder, "inbox")
-        if (privateKey != null || !inbox.isDirectory) return 0
-        return inbox.listFiles()?.count { it.isFile } ?: 0
+        return if (privateKey == null) Vault.waiting(folder).size else 0
     }
 
     /** Rebuild the folder tree from the blobs; returns (files found, files that couldn't be read). */

@@ -2,7 +2,7 @@
 
 import os
 
-from PySide6.QtCore import Property, QObject, QPoint, QRect, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPoint, QRect, QStandardPaths, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from gfglock.config.defaults import AppInfo, UpdateInfo
@@ -57,6 +57,11 @@ class AppController(QObject):
     def systemName(self) -> str:
         """The system as messages name it."""
         return SYSTEM_NAME
+
+    @Property(QUrl, constant=True)
+    def documentsFolder(self) -> QUrl:
+        """Where the file and folder pickers begin, in place of the app's own folder."""
+        return QUrl.fromLocalFile(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation))
 
     @Property(str, constant=True)
     def fileManager(self) -> str:

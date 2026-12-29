@@ -45,6 +45,12 @@ def test_a_vault_made_here_takes_files_without_its_password_and_lists_them_with_
     # The files join the vault at its next unlock, which `files` performs read-only: they still wait.
     code, listed = run(capsys, "vault", "files", "Personal", "--password-env", "VAULT_PW", "--json")
     assert code == 0 and listed["items"] == []
+    assert listed["waiting_files"] == 1
+    assert cli.run(["vault", "files", "Personal", "--password-env", "VAULT_PW"]) == 0
+    assert "1 added file waits for the next unlock in gfgLock." in capsys.readouterr().out
+    code, refused = run(capsys, "vault", "add", "Personal", str(tmp_path / "Personal"), str(tmp_path / "gone.txt"), "--json")
+    assert code == 1 and [f["message"] for f in refused["failed"]] == ["Folders can't be added; give the files in it.",
+                                                                     "The file wasn't found."]
 
 
 def test_a_wrong_pin_refuses_to_add(capsys, tmp_path) -> None:

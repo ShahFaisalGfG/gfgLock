@@ -313,22 +313,26 @@ Item {
     // ── Pickers ─────────────────────────────────────────────────────────
     FileDialog {
         id: addFilesPicker
+        currentFolder: appController.documentsFolder
         title: "Add files to " + page._vaultName
         fileMode: FileDialog.OpenFiles
         onAccepted: vaultFiles.addTo(page._vaultId, selectedFiles)
     }
     FolderDialog {
         id: addFolderPicker
+        currentFolder: appController.documentsFolder
         title: "Add a folder to " + page._vaultName
         onAccepted: vaultFiles.addTo(page._vaultId, [selectedFolder])
     }
     FolderDialog {
         id: existingPicker
+        currentFolder: appController.documentsFolder
         title: "Choose a vault folder"
         onAccepted: vaultsController.addExisting(selectedFolder.toString())
     }
     FolderDialog {
         id: locationPicker
+        currentFolder: appController.documentsFolder
         title: "Choose where to keep the vault's encrypted folder"
         onAccepted: {
             createDialog.folder = vaultsController.folderInside(selectedFolder.toString())
@@ -345,8 +349,10 @@ Item {
         property bool busy: false
         property bool confirmFinished: false
         property bool takesLockedFiles: false
-        readonly property string blocker: nameField.text.trim().length === 0 ? "Give the vault a name."
-            : vaultsController.passwordBlocker(createPassword.text, createConfirm.text, createDialog.confirmFinished)
+        // Without a typed name, the vault takes the one the empty box shows.
+        readonly property string vaultName: nameField.text.trim() || nameField.placeholderText
+        readonly property string blocker:
+            vaultsController.passwordBlocker(createPassword.text, createConfirm.text, createDialog.confirmFinished)
 
         function openFresh(takesLockedFiles) {
             createDialog.takesLockedFiles = takesLockedFiles
@@ -380,7 +386,7 @@ Item {
                 onClicked: {
                     createDialog.busy = true
                     createDialog.error = ""
-                    vaultsController.createVault(nameField.text.trim(), createDialog.folder, createPassword.text,
+                    vaultsController.createVault(createDialog.vaultName, createDialog.folder, createPassword.text,
                                                  createDialog.takesLockedFiles)
                 }
             }

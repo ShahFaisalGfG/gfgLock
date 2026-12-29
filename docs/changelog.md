@@ -41,6 +41,8 @@ What changed in each gfgLock release, newest first. The [release notes](../relea
 - 🏷️ The version is shown in **About** only, no longer in the window's title
 - 🐞 Fixed: files opened with gfgLock while its window was already open were now and then lost on a busy PC
 - 🐞 Fixed: the portable `.7z` held gfgLock in a `dist\gfgLock` folder away from its portable marker, so the unpacked copy kept its settings and logs in `%APPDATA%\gfgLock` instead of beside itself
+- 🐞 Fixed: long lists barely moved when the mouse wheel was turned fast
+- 🐞 Fixed: windows for choosing files and folders opened in gfgLock's own program folder; they open in Documents
 
 ## v3.2.1 - November 2026
 - 🔄 **Updates itself:** a daily check finds new versions, which download in the background and install when you close gfgLock, or at once with **Restart now**. Every update is checked against the publisher's signature and SHA-256 checksums before it runs; metered connections wait. Both steps can be turned off in the new **Preferences > Updates** page, and **Check for updates** in the About dialog now checks in place.

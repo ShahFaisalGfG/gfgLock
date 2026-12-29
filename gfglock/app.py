@@ -315,6 +315,8 @@ def main() -> None:
         os.environ.setdefault("QT_QPA_PLATFORM", "windows")
     # High-DPI: let Qt handle scaling automatically
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
+    # Qt's own 15000 moves a list less the faster the wheel turns: 34 pixels a notch, where a slow one gives 71.
+    os.environ.setdefault("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "6000")
 
     app = QApplication(sys.argv)
     app.setDesktopFileName("gfglock")  # the menu entry the window belongs to on Linux

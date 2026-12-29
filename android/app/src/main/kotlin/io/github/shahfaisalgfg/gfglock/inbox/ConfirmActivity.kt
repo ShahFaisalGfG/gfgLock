@@ -27,6 +27,7 @@ import com.gfgroyal.kit.AuroraBackground
 import io.github.shahfaisalgfg.gfglock.GfgLockApp
 import io.github.shahfaisalgfg.gfglock.R
 import io.github.shahfaisalgfg.gfglock.Settings
+import io.github.shahfaisalgfg.gfglock.files.sentence
 import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 import io.github.shahfaisalgfg.gfglock.format.vault.Vault
 import io.github.shahfaisalgfg.gfglock.ui.GfgLockTheme
@@ -101,7 +102,7 @@ private fun ConfirmDialog(app: GfgLockApp, vault: VaultInfo, fingerprint: String
                     // Another vault put in this one's place has its own password.
                     if (locked.fingerprint != fingerprint) changed else check(locked)
                 } catch (error: GfgLockException) {
-                    error.message.orEmpty().ifEmpty { wrongPassword }
+                    error.sentence().ifEmpty { wrongPassword }
                 } catch (error: GeneralSecurityException) {
                     reset
                 }

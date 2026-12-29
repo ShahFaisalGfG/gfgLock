@@ -34,6 +34,7 @@ import io.github.shahfaisalgfg.gfglock.inbox.Pairing
 import io.github.shahfaisalgfg.gfglock.inbox.Pairings
 import io.github.shahfaisalgfg.gfglock.vaults.VaultDocumentsProvider
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -44,6 +45,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -97,6 +99,7 @@ class DeviceFlowTest {
         val case = vectors.getJSONArray("vaults").getJSONObject(0)
         val id = store.adopt { copyAssetFolder(case.getString("folder").let { "vectors/$it" }, it) }
         made.add(id)
+        store.setInFilesApp(id, true)
         store.unlock(id, case.getString("password"))
         val entries = case.getJSONObject("expected").getJSONArray("entries")
         for (i in 0 until entries.length()) {
@@ -111,10 +114,44 @@ class DeviceFlowTest {
         assertFalse(store.info(id)!!.open)
     }
 
+    /**
+     * Files and vaults a Windows and a Linux PC made, pushed into files/packs/<name>/ of the app's external folder:
+     * `files/<kind>/` and `vault/`, with the SHA-256 of every original in `sums.json`. Without them the test skips.
+     */
+    @Test
+    fun filesAndVaultsFromTheDesktopsOpenHere() {
+        val packs = File(context.getExternalFilesDir(null), "packs").listFiles().orEmpty().filter { File(it, "sums.json").isFile }
+        assumeTrue("no packs were pushed", packs.isNotEmpty())
+        for (pack in packs) {
+            val sums = JSONObject(File(pack, "sums.json").readText())
+            val ring = KeyRing(sums.optString("password", "correct horse 42"), app.argon2)
+            for (kind in sums.keys().asSequence().filter { File(pack, "files/$it").isDirectory }) {
+                val expected = sums.getJSONObject(kind)
+                val opened = File(pack, "files/$kind").walkTopDown().filter { it.isFile }.map { sealed ->
+                    val clear = ByteArrayOutputStream()
+                    val name = String(sealed.inputStream().use { GfgFiles.decrypt(it, clear, sealed.name, ring) }.rawName)
+                    val folder = sealed.parentFile!!.relativeTo(File(pack, "files/$kind")).invariantSeparatorsPath
+                    (if (folder.isEmpty()) name else "$folder/$name") to sha(clear.toByteArray())
+                }.toMap()
+                assertEquals("${pack.name} $kind", expected.keys().asSequence().associateWith { expected.getString(it) }, opened)
+            }
+            val id = store.adopt { File(pack, "vault").copyRecursively(it, overwrite = true) }
+            made.add(id)
+            store.unlock(id, ring.password)
+            val inside = sums.getJSONObject("vault")
+            for (path in inside.keys()) {
+                val data = resolver.openInputStream(document(id, "In/$path"))!!.use { it.readBytes() }
+                assertEquals("${pack.name} vault $path", inside.getString(path), sha(data))
+            }
+            store.lock(id)
+        }
+    }
+
     @Test
     fun aBatchEncryptsAndDecryptsThroughTheStorageAccessFramework() {
         val (id, _) = store.create("Batch target", "pw", false, light)
         made.add(id)
+        store.setInFilesApp(id, true) // a folder in it can be picked only then
         val data = pattern("device batch", 3 * 1024 * 1024 + 17)
         val source = File(context.cacheDir, "holiday.mp4").apply { writeBytes(data) }
         val batch = FileBatch(SafDocumentStore(resolver, tree(id)), app.argon2)
@@ -146,15 +183,16 @@ class DeviceFlowTest {
         val certificate = pairings.signingCertificates(context.packageName).first()
         pairings.add(Pairing(context.packageName, certificate, id, Vault.open(store.info(id)!!.folder).fingerprint))
         try {
+            val inbox = Uri.parse("content://${InboxProvider.AUTHORITY}")
             val file = File(context.cacheDir, "clip.mp4").apply { writeBytes(pattern("clip", 200_000)) }
-            val reply = resolver.call(InboxProvider.AUTHORITY, InboxProvider.METHOD_ADD, null, Bundle().apply {
+            val reply = resolver.call(inbox, InboxProvider.METHOD_ADD, null, Bundle().apply {
                 putString(InboxProvider.KEY_VAULT_ID, id)
                 putString(InboxProvider.KEY_NAME, "clip.mp4")
                 putParcelable(InboxProvider.KEY_FILE, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
             })!!
             assertTrue(reply.getString(InboxProvider.KEY_MESSAGE), reply.getBoolean(InboxProvider.KEY_OK))
             assertEquals("Downloads/clip.mp4", reply.getString(InboxProvider.KEY_PATH))
-            val refused = resolver.call(InboxProvider.AUTHORITY, InboxProvider.METHOD_ADD, null, Bundle().apply {
+            val refused = resolver.call(inbox, InboxProvider.METHOD_ADD, null, Bundle().apply {
                 putString(InboxProvider.KEY_VAULT_ID, "0".repeat(32))
                 putString(InboxProvider.KEY_NAME, "x.bin")
                 putParcelable(InboxProvider.KEY_FILE, ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
@@ -212,6 +250,12 @@ class DeviceFlowTest {
         }
         assertTrue("a player goes on by default", readOn(closes = false))
         assertFalse("nothing can be read once the vault closed it", readOn(closes = true))
+        // A file can be read as soon as it was written, also before the system says that its writer closed it.
+        val draft = DocumentsContract.createDocument(resolver, document(id, ""), "text/plain", "draft.txt")!!
+        ParcelFileDescriptor.AutoCloseOutputStream(resolver.openFileDescriptor(draft, "w")!!).use { output ->
+            output.write("so far".toByteArray())
+            assertEquals("so far", resolver.openInputStream(draft)!!.use { it.readBytes().decodeToString() })
+        }
         // What was written before the lock is in the vault.
         val note = DocumentsContract.createDocument(resolver, document(id, ""), "text/plain", "note.txt")!!
         ParcelFileDescriptor.AutoCloseOutputStream(resolver.openFileDescriptor(note, "w")!!).use { output ->

@@ -1,0 +1,29 @@
+Categories:
+  - File Encryption & Vault
+  - Security
+License: MIT
+AuthorName: Shah Faisal
+AuthorEmail: shahfaisalgfg@gmail.com
+WebSite: https://github.com/ShahFaisalGfG/gfgLock
+SourceCode: https://github.com/ShahFaisalGfG/gfgLock
+IssueTracker: https://github.com/ShahFaisalGfG/gfgLock/issues
+Changelog: https://github.com/ShahFaisalGfG/gfgLock/releases
+
+AutoName: gfgLock
+
+RepoType: git
+Repo: https://github.com/ShahFaisalGfG/gfgLock.git
+
+Builds:
+  - versionName: 0.1.0
+    versionCode: 1
+    commit: android-v0.1.0
+    subdir: android/app
+    gradle:
+      - yes
+    ndk: 27.1.12297006
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^android-v[0-9.]+$
+CurrentVersion: 0.1.0
+CurrentVersionCode: 1

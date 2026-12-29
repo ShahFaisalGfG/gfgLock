@@ -106,7 +106,7 @@ A vault is one of two kinds. A sealed vault (the default) takes files only while
 | `gfglock vault create NAME` | yes (asked twice on a terminal) | Make a sealed vault and print its recovery key, shown this once |
 | `gfglock vault create --window` | | Open the gfgLock window's Create a vault dialog instead, where the recovery key is saved or printed |
 | `gfglock vault add VAULT PATH...` | | Seal files into a vault that takes files while locked, for its key alone; an open vault takes them in within seconds, a locked one at its next unlock. A sealed vault refuses |
-| `gfglock vault files VAULT [FOLDER]` | yes | List a folder of the vault |
+| `gfglock vault files VAULT [FOLDER]` | yes | List a folder of the vault. Files added while it was locked show after its next unlock in gfgLock; `waiting_files` counts them |
 | `gfglock vault export VAULT ITEM --to DIR` | yes | Save a decrypted copy of one vault file in DIR |
 | `gfglock vault check VAULT` | yes | Check that the password opens the vault (only its key is tried; safe while it is open). Prints its id and key fingerprint |
 | `gfglock vault repair VAULT` | yes | Rebuild the vault's list of files from the files themselves (refused while the window has it open) |

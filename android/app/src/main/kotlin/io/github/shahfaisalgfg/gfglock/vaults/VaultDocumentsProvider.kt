@@ -39,9 +39,9 @@ import java.util.Locale
 class VaultDocumentsProvider : DocumentsProvider() {
     private val handler: Handler by lazy { Handler(HandlerThread("vault-files").apply { start() }.looper) }
 
-    // Blobs open for writing, by blob id: their size is the one to report until the release
+    // Files open for writing, by blob id: their size is the one to report until the release
     // callback (which the system runs some time after the writer closes) has recorded it.
-    private val writing = ConcurrentHashMap<String, Blob>()
+    private val writing = ConcurrentHashMap<String, BlobCallback>()
 
     // Providers start before the Application, so the store is looked up on each call.
     private val store: VaultStore get() = (context!!.applicationContext as GfgLockApp).vaults
@@ -113,6 +113,8 @@ class VaultDocumentsProvider : DocumentsProvider() {
         val (open, path) = resolve(documentId)
         val writable = 'w' in mode || 'a' in mode
         if (writable) checkMayChange(documentId, whole = false)
+        // An app may open a file it has just saved before the system says that it was closed.
+        open.vault.index.get(path)?.let { writing[it.fileId]?.settle() }
         val blob = try {
             open.vault.openFile(path, writable)
         } catch (error: GfgLockException) {
@@ -121,7 +123,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
         if ('t' in mode || mode == "w") blob.truncate(0)
         val storage = context!!.getSystemService(StorageManager::class.java)
         val file = BlobCallback(open, path, blob, writable)
-        if (writable) writing[blob.fileId.hex()] = blob
+        if (writable) writing[blob.fileId.hex()] = file
         open.files.add(file)
         if (open.closing) file.close()
         return storage.openProxyFileDescriptor(ParcelFileDescriptor.parseMode(mode), file, handler)
@@ -203,6 +205,13 @@ class VaultDocumentsProvider : DocumentsProvider() {
         private var written = false
         private var closed = false
 
+        val size: Long get() = blob.size
+
+        /** Store what was written so far, for another reader of the file. */
+        fun settle() {
+            synchronized(this) { if (!closed) runCatching { blob.flush() } }
+        }
+
         override fun onGetSize(): Long = blob.size
 
         override fun onRead(offset: Long, size: Int, data: ByteArray): Int = io("read") {
@@ -238,7 +247,7 @@ class VaultDocumentsProvider : DocumentsProvider() {
                 runCatching { store.fileWritten(open, id, blob.size, blob.version) }
                 notifyChildren("${open.vault.vaultId}:${path.substringBeforeLast('/', "")}")
             } finally {
-                writing.remove(id, blob)
+                writing.remove(id, this)
                 open.files.remove(this)
             }
         }

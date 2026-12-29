@@ -104,7 +104,7 @@ private fun VaultPage(model: VaultsViewModel, wanted: String?, onClose: () -> Un
             if (vault == null || browsing != null) VaultsTab(model, list, folder, padding, onClose = if (vault != null) onClose else model::close)
         }
     }
-    if (vault != null && !vault.open && !opened && ui.busy == null) UnlockDialog(model, vault, onDone = {}, onCancel = onClose)
+    if (vault != null && !vault.open && !opened) UnlockDialog(model, vault, onDone = {}, onCancel = onClose)
     OpenWithSheet(model::say)
     OriginalsQuestion(model, ui.askToRemove)
 }

@@ -1,6 +1,6 @@
 """Draw the store pictures of gfgLock for Android: the 512 px icon, the 1024 x 500 feature graphic, and the
-phone screenshots as PNG, into android/fastlane/metadata/android/en-US/images (the layout that both
-Google Play tools and F-Droid read). The screenshots come from android/screenshots.
+phone screenshots as PNG, into fastlane/metadata/android/en-US/images (the layout that both Google Play tools
+and F-Droid read; F-Droid looks for it at the top of the repository). The screenshots come from android/screenshots.
 
 Run from the repository root:  python scripts/make_store_assets.py
 """
@@ -18,7 +18,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-IMAGES = ROOT / "android/fastlane/metadata/android/en-US/images"
+IMAGES = ROOT / "fastlane/metadata/android/en-US/images"
 SCREENSHOTS = ("files", "vaults", "folder", "settings", "files_dark", "vaults_dark")
 HEADLINE, LINE = "gfgLock", "Files and vaults only you can open"
 FONT = ROOT / "android/kit/src/main/res/font/manrope.ttf"

@@ -1,6 +1,6 @@
 # gfgLock on Google Play
 
-What the Play Console asks for, with the answers, and the steps of the closed test. The listing's text and pictures are in [`fastlane/metadata/android/en-US`](../fastlane/metadata/android/en-US); `python scripts/make_store_assets.py` draws the pictures again.
+What the Play Console asks for, with the answers, and the steps of the closed test. The listing's text and pictures are in [`fastlane/metadata/android/en-US`](../../fastlane/metadata/android/en-US); `python scripts/make_store_assets.py` draws the pictures again.
 
 [Back to the Android README](../README.md)
 

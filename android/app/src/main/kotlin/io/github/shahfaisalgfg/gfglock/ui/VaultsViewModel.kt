@@ -27,6 +27,7 @@ import io.github.shahfaisalgfg.gfglock.files.SafDocumentStore
 import io.github.shahfaisalgfg.gfglock.files.SafFolder
 import io.github.shahfaisalgfg.gfglock.files.SourceChangedException
 import io.github.shahfaisalgfg.gfglock.files.SourceFile
+import io.github.shahfaisalgfg.gfglock.files.sentence
 import io.github.shahfaisalgfg.gfglock.format.FileNames
 import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 import io.github.shahfaisalgfg.gfglock.format.vault.Entry
@@ -102,7 +103,7 @@ class VaultsViewModel(application: Application) : AndroidViewModel(application),
             try {
                 withContext(Dispatchers.IO) { step() }
             } catch (error: GfgLockException) {
-                say(error.message ?: "That didn't work")
+                say(error.sentence().ifEmpty { "That didn't work" })
             } catch (error: IOException) {
                 say("Couldn't read or save: ${error.message}")
             } catch (error: OutOfMemoryError) {
@@ -154,8 +155,14 @@ class VaultsViewModel(application: Application) : AndroidViewModel(application),
 
     fun recoveryKeyShown() = mutable.update { it.copy(recoveryKey = null) }
 
-    fun unlock(id: String, secret: String, recovery: Boolean) = work("Unlocking") {
-        store.unlock(id, secret, recovery)?.let(::say)
+    /** Unlock with the password or the recovery key; [onRefused] gets the reason when the vault stays locked. */
+    fun unlock(id: String, secret: String, recovery: Boolean, onRefused: (String) -> Unit) = work("Unlocking") {
+        try {
+            store.unlock(id, secret, recovery)?.let(::say)
+        } catch (error: GfgLockException) {
+            withContext(Dispatchers.Main) { onRefused(error.sentence()) }
+            return@work
+        }
         val info = store.info(id)
         if (info?.biometric == true) store.opened(id)?.let { biometric.store(id, it.vault.masterKey) }
         browse(id, "")

@@ -1,0 +1,94 @@
+name: Installers
+
+# Goes through the installers on a clean PC (scripts/test_installers.ps1): the released version, this one over
+# it, the app and its command line, uninstalling, and a first install, for one user and for all users.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - installer/**
+      - scripts/test_installers.ps1
+      - scripts/bundle.ps1
+      - scripts/common.ps1
+      - pyproject.toml
+      - .github/workflows/installers.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Read app metadata
+        id: meta
+        shell: pwsh
+        run: |
+          . .\scripts\common.ps1
+          $m = Get-AppMeta
+          "VER=$($m.Version)"      | Out-File $env:GITHUB_OUTPUT -Append
+          "APP_NAME=$($m.AppName)" | Out-File $env:GITHUB_OUTPUT -Append
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: pip install -r requirements.txt
+
+      - name: Cache vcpkg
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .vcpkg
+            !.vcpkg/buildtrees
+            !.vcpkg/packages
+            !.vcpkg/downloads
+            ${{ runner.temp }}\vcpkg-archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('native/vcpkg.json', 'native/vcpkg-commit.txt', 'native/CMakeLists.txt', 'native/CMakePresets.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      - name: Build native extension
+        shell: pwsh
+        env:
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-archives
+        run: |
+          New-Item -ItemType Directory -Path $env:VCPKG_DEFAULT_BINARY_CACHE -Force | Out-Null
+          .\scripts\build_native.ps1
+
+      - name: Build and verify the app bundle
+        shell: pwsh
+        env:
+          APP_NAME: ${{ steps.meta.outputs.APP_NAME }}
+        run: |
+          . .\scripts\bundle.ps1
+          $null = New-AppBundle -Name $env:APP_NAME -Mode onedir -DistPath "dist"
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          choco upgrade innosetup --version=6.7.1 --allow-downgrade --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup install failed (exit $LASTEXITCODE)" }
+
+      - name: Build installers
+        shell: pwsh
+        run: |
+          . .\scripts\common.ps1
+          $meta = Get-AppMeta
+          foreach ($kind in "System", "User") { $null = Invoke-Iscc -Kind $kind -Meta $meta }
+
+      - name: Go through the installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/test_installers.ps1 -Released v3.2.1 -Cli bin\gfglock.exe

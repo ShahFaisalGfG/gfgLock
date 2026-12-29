@@ -56,6 +56,7 @@ import com.gfgroyal.kit.tileSecondary
 import io.github.shahfaisalgfg.gfglock.GfgLockApp
 import io.github.shahfaisalgfg.gfglock.R
 import io.github.shahfaisalgfg.gfglock.Settings
+import io.github.shahfaisalgfg.gfglock.files.sentence
 import io.github.shahfaisalgfg.gfglock.format.GfgLockException
 import io.github.shahfaisalgfg.gfglock.format.vault.Vault
 import io.github.shahfaisalgfg.gfglock.ui.ButtonRow
@@ -138,7 +139,7 @@ private fun PairScreen(appLabel: String, onPaired: (VaultInfo) -> Unit, onCancel
                     try {
                         if (Vault.open(vault.folder).checkPassword(password, app.argon2)) null else wrongPassword
                     } catch (error: GfgLockException) {
-                        error.message ?: ""
+                        error.sentence()
                     }
                 }
                 busy = false
@@ -214,7 +215,7 @@ private fun PairScreen(appLabel: String, onPaired: (VaultInfo) -> Unit, onCancel
                     val info = app.vaults.info(id)!!
                     if (info.takesLockedFiles) recovery = info to key else problem = needsTakes
                 } catch (error: GfgLockException) {
-                    problem = error.message ?: ""
+                    problem = error.sentence()
                 } catch (error: IOException) {
                     problem = error.message ?: ""
                 } finally {

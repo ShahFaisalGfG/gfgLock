@@ -1,1 +1,0 @@
-The first test version: encrypt files and folders, keep files in vaults, unlock with your fingerprint or face, and open the same files in gfgLock for Windows.

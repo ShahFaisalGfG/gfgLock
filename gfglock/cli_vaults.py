@@ -249,7 +249,10 @@ def run_vault(args: argparse.Namespace, as_json: bool, read_password) -> int:
                         for e in vault.index.children(args.folder)]
                 text = "\n".join(f"{'[folder] ' if r['folder'] else ''}{r['path']}" + ("" if r["folder"] else f"  {r['size']} bytes")
                                  for r in rows) or "This folder is empty."
-                return _reply(as_json, {"items": rows}, text)
+                waiting = locked.pending_inbox()
+                if waiting:
+                    text += f"\n{waiting} added file{' waits' if waiting == 1 else 's wait'} for the next unlock in gfgLock."
+                return _reply(as_json, {"items": rows, "waiting_files": waiting}, text)
             if action == "export":
                 target = Path(args.to)
                 target.mkdir(parents=True, exist_ok=True)
@@ -315,7 +318,8 @@ def _add(args: argparse.Namespace, as_json: bool, folder: Path, name: str) -> in
     for item in args.paths:
         source = Path(item)
         if not source.is_file():
-            failed.append({"path": str(source), "message": "Not a file."})
+            failed.append({"path": str(source), "message": "Folders can't be added; give the files in it."
+                           if source.is_dir() else "The file wasn't found."})
             continue
         try:
             locked.add_locked(source, into=args.into, pinned=args.pin or "")

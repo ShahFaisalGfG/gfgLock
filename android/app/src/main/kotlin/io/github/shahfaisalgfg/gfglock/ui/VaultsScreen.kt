@@ -287,10 +287,17 @@ fun LockBadge(open: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun UnlockDialog(model: VaultsViewModel, vault: VaultInfo, onDone: () -> Unit, onCancel: () -> Unit = onDone) {
     val reset = stringResource(R.string.biometric_reset)
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val vaults by model.vaults.collectAsStateWithLifecycle()
+    val open = vaults.any { it.id == vault.id && it.open }
+    var problem by remember { mutableStateOf("") }
+    // It stays until the vault is open, so a wrong password can be corrected right away.
+    LaunchedEffect(open) { if (open) onDone() }
     SecretDialog(vault, stringResource(R.string.unlock_vault, vault.name), stringResource(R.string.unlock), model.biometric, onCancel,
-        onSecret = { secret, recovery -> onDone(); model.unlock(vault.id, secret, recovery) },
-        onBiometric = { cipher -> onDone(); model.unlockWithBiometric(vault.id, cipher) },
-        onBiometricReset = { model.setBiometric(vault.id, false); model.say(reset) })
+        onSecret = { secret, recovery -> problem = ""; model.unlock(vault.id, secret, recovery) { problem = it } },
+        onBiometric = { cipher -> model.unlockWithBiometric(vault.id, cipher) },
+        onBiometricReset = { model.setBiometric(vault.id, false); problem = reset },
+        problem = problem, busy = ui.busy != null || open)
 }
 
 /**

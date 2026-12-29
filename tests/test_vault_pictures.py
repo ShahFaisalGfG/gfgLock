@@ -137,3 +137,13 @@ def test_a_picture_comes_out_of_the_vault_small_and_in_memory(tmp_path: Path, mo
     monkeypatch.setattr(vault_pictures, "media_facts", lambda *_args, picture: asked.append(picture) or (None, 5.0))
     assert picture_of(vault, "clip.mkv", "video").source.startswith("data:image/") and asked == [False]  # its cover does
     vault.close()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows reads media with a part of its own")
+def test_a_pc_without_a_sound_library_only_goes_without_pictures_of_videos(monkeypatch) -> None:
+    """Qt Multimedia can't be loaded there; the window has to open all the same."""
+    from gfglock import services
+    monkeypatch.setitem(sys.modules, "gfglock.services.media_qt", None)
+    monkeypatch.delattr(services, "media_qt", raising=False)
+    with pytest.raises(MediaError, match="Qt Multimedia"):
+        media_facts(lambda _offset, _length: b"", 0, "film.mp4", True)

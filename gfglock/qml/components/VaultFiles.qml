@@ -357,17 +357,20 @@ FocusScope {
     // ── Pickers and dialogs ─────────────────────────────────────────────
     FileDialog {
         id: addFilesPicker
+        currentFolder: appController.documentsFolder
         title: "Choose files to add to the vault"
         fileMode: FileDialog.OpenFiles
         onAccepted: vaultFiles.addFiles(selectedFiles)
     }
     FolderDialog {
         id: addFolderPicker
+        currentFolder: appController.documentsFolder
         title: "Choose a folder to add to the vault"
         onAccepted: vaultFiles.addFiles([selectedFolder])
     }
     FolderDialog {
         id: exportPicker
+        currentFolder: appController.documentsFolder
         property var paths: []
         title: "Export to"
         onAccepted: vaultFiles.exportItems(exportPicker.paths, selectedFolder.toString())
