@@ -173,8 +173,8 @@
     <!-- The security look and the file browser -->
     <string name="securing">Securing…</string>
     <string name="screenshots_blocked">Screenshots blocked</string>
-    <string name="cipher_gcm">AES-256-GCM · Argon2id</string>
-    <string name="cipher_chacha">ChaCha20-Poly1305 · Argon2id</string>
+    <string name="cipher_gcm">AES-256-GCM • Argon2id</string>
+    <string name="cipher_chacha">ChaCha20-Poly1305 • Argon2id</string>
     <string name="status_no_vaults">No vaults yet</string>
     <string name="status_all_locked">All vaults locked</string>
     <string name="status_locks_in">Locks itself in %1$s</string>

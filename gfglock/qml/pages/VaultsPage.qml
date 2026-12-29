@@ -32,12 +32,12 @@ Item {
     // downloads while locked (`gfglock vault create --window --takes-locked-files`).
     function createVault(takesLockedFiles) { createDialog.openFresh(takesLockedFiles === true) }
 
-    // "2 vaults · 1 open": the toolbar's line.
+    // "2 vaults • 1 open": the toolbar's line.
     function _summary() {
         var list = vaultsController.vaults
         var open = page._openCount
         var text = list.length + (list.length === 1 ? " vault" : " vaults")
-        return open > 0 ? text + " · " + open + " open" : text + " · all locked"
+        return open > 0 ? text + Theme.dot + open + " open" : text + Theme.dot + "all locked"
     }
 
     // One vault's files, or the dialog that unlocks it (gfgLock started or called with "vault <vault id>").

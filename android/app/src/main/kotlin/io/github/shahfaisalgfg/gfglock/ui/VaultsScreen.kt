@@ -90,6 +90,7 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gfgroyal.kit.ChipRow
+import com.gfgroyal.kit.DOT
 import com.gfgroyal.kit.EmptyState
 import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgMotion
@@ -243,7 +244,7 @@ private fun VaultCard(vault: VaultInfo, location: String, onOpen: () -> Unit, on
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(vault.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val waiting = if (vault.pendingInbox > 0) " · " + pluralStringResource(R.plurals.waiting_files, vault.pendingInbox, vault.pendingInbox) else ""
+                val waiting = if (vault.pendingInbox > 0) DOT + pluralStringResource(R.plurals.waiting_files, vault.pendingInbox, vault.pendingInbox) else ""
                 Text(state + waiting, style = MaterialTheme.typography.bodyMedium, color = quiet())
                 Text(location, style = MaterialTheme.typography.bodySmall, color = if (vault.inApp) Status.attention else quiet(), maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

@@ -20,6 +20,7 @@ A vault is an ordinary folder of encrypted files, not a disk partition or a virt
   data\3f\3f9a0c...e1       one encrypted blob per file, named by a random 128-bit id
   undo\<id>                 a file's old parts, only while a program saves into it
   inbox\<id>                files added while the vault was locked (vaults that take them)
+  previews\<name>           small pictures of photos, videos, and songs, encrypted
 ```
 
 New vaults go into the first free `Vault N` folder, not a folder named after the vault, since the header keeps the name encrypted. Blob names are random ids, spread over subfolders by their first two hex characters.
@@ -31,7 +32,7 @@ New vaults go into the first free `Vault N` folder, not a folder named after the
 | Master key | 256 random bits made with the vault. Every other key is wrapped by it or derived from it |
 | Password slot | The password goes through Argon2id (256 MiB of memory, 3 passes, 4 lanes, a random 128-bit salt); the result wraps the master key with AES-256-GCM |
 | Recovery slot | The 256-bit recovery key goes through HKDF-SHA256, salted with the vault's id, and wraps the master key. It is shown once as 14 groups of four Crockford base32 characters, the last group a check that catches a mistyped group |
-| Derived keys | The index key, the name key, and the header's check key come from the master key through HKDF-SHA256, each with its own label |
+| Derived keys | The index key, the name key, the header's check key, and the two keys of the previews come from the master key through HKDF-SHA256, each with its own label |
 | File keys | Each file has its own random 256-bit key, wrapped by the master key |
 | Key pair | Only in a vault that takes files while locked: an X25519 public key in the header, and its private key wrapped by the master key |
 
@@ -58,6 +59,12 @@ The name is never in the header in readable form. gfgLock's list of vaults (`%LO
 - A chunk's authenticated data is the file id and its position, so a chunk moved to another file or position fails to decrypt instead of returning wrong data. The size in the state record says how many chunks the file needs, so a blob cut short is refused when it is opened.
 - The blob is padded with random bytes to a length that shows only roughly how big the file is: files up to about 12 KB all look 16 KiB long, and a bigger file's length is rounded up by at most 12% (the Padmé scheme), with fewer possible lengths the bigger it gets.
 - The metadata holds each file's path, so **Repair** can rebuild a lost or damaged index from the blobs alone.
+
+## Previews
+
+gfgLock on Windows and Linux shows small pictures of photos, videos, and songs. Each is made once, in memory, and kept in `previews\`, so a folder opened again shows it at once, also after the vault was locked. It isn't one of the vault's files: no list, drive, or export shows it.
+
+A preview is one AES-256-GCM record: a 12-byte nonce, the ciphertext, and a 16-byte tag, with the vault's id and the file's id as authenticated data. It holds a format version, the version of the file it was made of, the media's length, the kind of picture (JPEG or PNG), its size, and the picture, up to 384 pixels wide, padded like a blob. Its name is an HMAC-SHA256 of the file's id under a key of its own, cut to 128 bits, so it doesn't tell which file it belongs to. A preview of an earlier version of its file isn't used. Deleting a file deletes its preview, and unlocking clears those left of files deleted on a phone. The folder can be deleted at any time: gfgLock makes the previews again.
 
 ## File versions
 
@@ -115,7 +122,7 @@ Rough figures for an attacker with about 100 high-end graphics cards (estimates,
 - **While a vault is unlocked without a drive**, its folder shows its files only to a program that gave the vault's password (such as Media Downloader), and to the FFmpeg it starts. Other programs, a player that it opens a video in included, see an empty folder, except for a file you open in another app from gfgLock or Media Downloader, which every program can read by its path until the vault locks. Those programs can't change it unless the vault's **Let other apps change files** is on (off by default), and even then they can save it but not delete it from the vault. Only gfgLock and the program that gave the password can change anything else. This keeps other programs out, but not malware that takes over gfgLock or an app that was let in, or that runs as an administrator.
 - **Temporary copies** are decrypted to the disk while open. They are overwritten when the vault locks, but on an SSD overwriting doesn't promise the old data is gone. Through WinFsp, nothing decrypted is written.
 - **Keys in memory.** While a vault is unlocked its keys are in gfgLock's memory, which Windows can write to the page file. Vaults lock before the PC sleeps or hibernates, unless **Lock with Windows** is turned off in Preferences.
-- **What a locked vault still shows:** how many files it holds (one blob each), each file's size rounded as above, and when blobs last changed.
+- **What a locked vault still shows:** how many files it holds (one blob each), each file's size rounded as above, when blobs last changed, and how many files have a preview, but not which.
 - **Older copies of parts of a file.** A file put back whole from an older copy is refused, but someone who can write to the vault's folder and kept an older copy of it can put single 64 KiB chunks of the same file back, and they still decrypt. They can't read them, change what they say, or move them. Keep a vault where only people you trust can write.
 - **The recovery key** is readable text wherever you save or print it. Copied, it is kept out of Windows' clipboard history and leaves the clipboard after 2 minutes, or when gfgLock closes.
 - **Deleting.** Encryption doesn't stop someone deleting the vault's folder. Keep a backup.

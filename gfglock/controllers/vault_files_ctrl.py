@@ -2,8 +2,8 @@
 #
 # The vault's index is read here (core/vault/listing.py says what shows), never the drive this process
 # serves (services/vault_drive.py). Adding, saving copies, and deleting run on a worker thread, one at a
-# time. Small pictures are made as rows come into view, kept in memory, and forgotten when the vault's
-# files are left.
+# time. Small pictures are made as rows come into view, or read from where the vault keeps them. They stay
+# in memory through its folders and are forgotten when the vault's files are left.
 
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ from gfglock.core.vault.index import Entry, VaultPathError
 from gfglock.core.vault.listing import MEDIA_KINDS, arrange, child_counts, is_hidden, kind_of, topmost
 from gfglock.core.vault.vault import VaultError
 from gfglock.models.list_model import DictListModel
-from gfglock.services.vault_pictures import Picture, picture_of
+from gfglock.services.vault_pictures import Picture, picture_for
 from gfglock.services.vault_transfer import Added, add_sources, export_items, on_vault_drive
 from gfglock.services.vaults import OpenVault
 from gfglock.system.desktop import choose_app, open_apart, open_path
-from gfglock.utils.helpers import format_bytes
+from gfglock.utils.helpers import DOT, format_bytes
 from gfglock.utils.logging import reason, write_log
 from gfglock.utils.settings import load_settings
 
@@ -153,6 +153,8 @@ class VaultFilesController(QObject):
         """Show an open vault's files."""
         if self._service.get(vault_id) is None:
             return
+        if vault_id != self._vault_id:
+            self._forget_pictures()
         self._vault_id, self._kind, self._query = vault_id, "", ""
         self._go("")
 
@@ -193,7 +195,7 @@ class VaultFilesController(QObject):
 
     def _go(self, folder: str) -> None:
         self._folder, self._query = folder, ""
-        self._forget_pictures()
+        self._wanted.clear()  # the rows left behind
         self._seen = None
         self._model.reset([])
         self.look()
@@ -228,7 +230,7 @@ class VaultFilesController(QObject):
         picture = self._picture_for(entry)
         # Among files from several folders, each row says which one it is in.
         place = entry.parent[len(self._folder):].strip("/") if self._kind or self._query else ""
-        return {"path": entry.path, "name": entry.name, "kind": kind, "facts": "  ·  ".join(facts),
+        return {"path": entry.path, "name": entry.name, "kind": kind, "facts": DOT.join(facts),
                 "place": place.replace("/", " › "), "dimmed": is_hidden(entry), "picture": picture.source,
                 "length": length_text(picture.seconds)}
 
@@ -284,9 +286,9 @@ class VaultFilesController(QObject):
             self._pool.start(lambda vault=opened, entry=entry: self._make_picture(vault, entry))
 
     def _make_picture(self, opened: OpenVault, entry: Entry) -> None:
-        """On the pool: one file's picture; a damaged or unknown file keeps its icon."""
+        """On the pool: one file's picture, kept or new; a damaged or unknown file keeps its icon."""
         try:
-            picture = picture_of(opened.vault, entry.path, kind_of(entry))
+            picture = picture_for(opened.vault, entry, kind_of(entry))
         except Exception as error:  # noqa: BLE001 - whatever is in the file, the next one gets its turn
             write_log(f"No picture could be made of a vault file: {reason(error)}", "info")
             picture = Picture()

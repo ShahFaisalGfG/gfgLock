@@ -102,7 +102,7 @@ Item {
             Text {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
-                text: [item.large || !item.length ? "" : item.length, item.facts, item.place].filter(part => part.length > 0).join("  ·  ")
+                text: [item.large || !item.length ? "" : item.length, item.facts, item.place].filter(part => part.length > 0).join(Theme.dot)
                 font.family: Theme.fontFamilySmall
                 font.pixelSize: Theme.fontCaption
                 color: Theme.textMuted

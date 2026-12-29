@@ -104,7 +104,7 @@ Button {
         // pointer and squeezes while pressed.
         Loader {
             readonly property bool _moves: control.enabled && Theme.motion
-            Layout.alignment: Qt.AlignVCenter
+            Layout.alignment: control._iconOnly ? Qt.AlignCenter : Qt.AlignVCenter
             Layout.preferredWidth: control.compact ? Theme.iconSm : Theme.iconMd
             Layout.preferredHeight: control.compact ? Theme.iconSm : Theme.iconMd
             visible: control.iconComponent !== null

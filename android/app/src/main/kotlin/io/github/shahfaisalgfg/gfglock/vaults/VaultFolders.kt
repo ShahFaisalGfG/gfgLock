@@ -16,7 +16,7 @@ object VaultFolders {
     /** Where a copy is made before it is checked; a leading dot keeps [find] from taking it for a vault. */
     private const val MOVING = ".gfglock-moving"
     private const val SPACE_MARGIN = 16L * 1024 * 1024
-    private val PARTS = setOf("data", "inbox", "undo")
+    private val PARTS = setOf("data", "inbox", "undo", "previews") // the last is made by gfgLock on a PC
     private val FILES = listOf(VaultHeader.VAULT_FILE, "index.gfgvi")
 
     /** The first free "Vault N" in [location]. A locked vault's name is sealed, so its folder doesn't say it either. */

@@ -5,6 +5,9 @@ import sys
 from datetime import datetime
 from secrets import token_hex
 
+# Between the facts of one line ("3 files  •  12 MB"); Theme.dot is the same in QML.
+DOT = "  •  "
+
 
 def resource_path(relative_path: str) -> str:
     """Return absolute path to a resource, works for dev and PyInstaller."""

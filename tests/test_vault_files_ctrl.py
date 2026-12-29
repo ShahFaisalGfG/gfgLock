@@ -51,7 +51,7 @@ def files(qapp, tmp_path: Path, monkeypatch):
     """The files of an open vault: Notes.txt, and Clip.mp4 and Song.mp3 in Trips."""
     _settings()
     monkeypatch.setattr(vault_drive, "can_mount", lambda: False)
-    monkeypatch.setattr(vault_files_ctrl, "picture_of", lambda _vault, path, _kind: Picture("data:" + path, 65))
+    monkeypatch.setattr(vault_files_ctrl, "picture_for", lambda _vault, entry, _kind: Picture("data:" + entry.path, 65))
     vault, _key = Vault.create(tmp_path / "Travel", "Travel", "pw", FAST)
     (tmp_path / "x").write_bytes(b"data")
     for path in ("Notes.txt", "Trips/Clip.mp4", "Trips/Song.mp3"):
@@ -115,7 +115,7 @@ def test_a_vault_that_locks_shows_nothing_more(files) -> None:
     assert files.vaultId == "" and files.model.count == 0
 
 
-def test_pictures_are_made_for_the_rows_in_view_and_forgotten_on_leaving(files) -> None:
+def test_pictures_are_made_for_the_rows_in_view_and_stay_until_the_vault_is_left(files, monkeypatch) -> None:
     files.wantPicture("Notes.txt")
     files.openItem("Trips")
     for path in files.paths():
@@ -126,15 +126,19 @@ def test_pictures_are_made_for_the_rows_in_view_and_forgotten_on_leaving(files) 
     files.setQuery("clip")  # the rows that stay keep theirs
     assert files.model.get(0)["picture"] == "data:Trips/Clip.mp4"
     files.up()
+    monkeypatch.setattr(vault_files_ctrl, "picture_for", None)  # a folder opened again shows them at once
+    files.openItem("Trips")
+    assert all(row["picture"] for row in files.model.rows())
+    files.close()
     assert not files._pictures
 
 
 def test_a_file_that_breaks_the_reader_keeps_its_icon_and_the_next_gets_its_turn(files, monkeypatch) -> None:
-    def broken(_vault, path, _kind):
-        if path.endswith("Song.mp3"):
+    def broken(_vault, entry, _kind):
+        if entry.name == "Song.mp3":
             raise IndexError("cut short")
-        return Picture("data:" + path)
-    monkeypatch.setattr(vault_files_ctrl, "picture_of", broken)
+        return Picture("data:" + entry.path)
+    monkeypatch.setattr(vault_files_ctrl, "picture_for", broken)
     monkeypatch.setattr(vault_files_ctrl, "_WORKERS", 1)
     files.openItem("Trips")
     for path in files.paths():

@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +50,7 @@ import com.gfgroyal.kit.GfgMotion
 import com.gfgroyal.kit.GfgSnackbarHost
 import com.gfgroyal.kit.LargeTitleScaffold
 import com.gfgroyal.kit.NavItem
+import com.gfgroyal.kit.installLaunchScreen
 import com.gfgroyal.kit.titleScrolledAway
 import io.github.shahfaisalgfg.gfglock.browse.CheckItem
 import io.github.shahfaisalgfg.gfglock.browse.Checkup
@@ -91,8 +91,6 @@ import io.github.shahfaisalgfg.gfglock.ui.summary
 import io.github.shahfaisalgfg.gfglock.vaults.VaultInfo
 import kotlinx.coroutines.launch
 
-private const val SPLASH_FADE_MS = 220L
-
 /** What is at the bottom: the tabs, or what can be done with the files selected. */
 private enum class Bar { TABS, FOLDER, VAULT }
 
@@ -103,10 +101,7 @@ class MainActivity : FragmentActivity() {
     private val browserModel: BrowserViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The launch screen fades into the app's own background instead of cutting to it.
-        installSplashScreen().setOnExitAnimationListener { splash ->
-            splash.view.animate().alpha(0f).setDuration(SPLASH_FADE_MS).withEndAction(splash::remove)
-        }
+        installLaunchScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Before the first frame, so not even the recent apps thumbnail shows the screen.

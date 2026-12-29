@@ -14,7 +14,7 @@ from gfglock.core.vault.vault import Vault
 from gfglock.services import vault_pictures
 from gfglock.services.media_cover import cover_of
 from gfglock.services.media_frame import MediaError, media_facts
-from gfglock.services.vault_pictures import WIDTH, picture_of
+from gfglock.services.vault_pictures import WIDTH, Picture, picture_for
 
 FAST = KdfParams(memory_kib=64, iterations=1, lanes=1)
 
@@ -29,6 +29,10 @@ def _picture(width: int = 8, height: int = 6, kind: str = "PNG") -> bytes:
 
 
 COVER = _picture()
+
+
+def _shown(vault, path: str, kind: str) -> Picture:
+    return picture_for(vault, vault.index.get(path), kind)
 
 
 def _cover(data: bytes) -> bytes:
@@ -121,21 +125,23 @@ def test_a_picture_comes_out_of_the_vault_small_and_in_memory(tmp_path: Path, mo
     for name, data in (("wide.jpg", _picture(2000, 1000, "JPEG")), ("bad.jpg", b"no picture"), ("song.mp3", _mp3(3))):
         (tmp_path / name).write_bytes(data)
         vault.add_file(tmp_path / name, name)
-    before = sorted(tmp_path.rglob("*"))
+    before = set(tmp_path.rglob("*"))
     monkeypatch.setattr(vault_pictures, "media_facts", lambda *_args, **_kind: (None, 61.0))
-    wide = picture_of(vault, "wide.jpg", "image")
+    wide = _shown(vault, "wide.jpg", "image")
     head, data = wide.source.split(",")
     assert head == "data:image/jpeg;base64" and QImage.fromData(base64.b64decode(data)).width() == WIDTH
-    assert picture_of(vault, "bad.jpg", "image").source == ""
-    song = picture_of(vault, "song.mp3", "audio")
+    assert _shown(vault, "bad.jpg", "image").source == ""
+    song = _shown(vault, "song.mp3", "audio")
     assert song.source.startswith("data:image/") and song.seconds == 61.0
-    assert sorted(tmp_path.rglob("*")) == before
+    kept = [path for path in set(tmp_path.rglob("*")) - before if path.is_file()]
+    assert len(kept) == 2 and all(path.parent == tmp_path / "V" / "previews" for path in kept)
+    assert not any(b"JFIF" in path.read_bytes() or b"PNG" in path.read_bytes()[:64] for path in kept)  # encrypted
     clip = tmp_path / "clip.mkv"
     clip.write_bytes(_mkv())
     vault.add_file(clip, "clip.mkv")
     asked = []
     monkeypatch.setattr(vault_pictures, "media_facts", lambda *_args, picture: asked.append(picture) or (None, 5.0))
-    assert picture_of(vault, "clip.mkv", "video").source.startswith("data:image/") and asked == [False]  # its cover does
+    assert _shown(vault, "clip.mkv", "video").source.startswith("data:image/") and asked == [False]  # its cover does
     vault.close()
 
 
@@ -147,3 +153,39 @@ def test_a_pc_without_a_sound_library_only_goes_without_pictures_of_videos(monke
     monkeypatch.delattr(services, "media_qt", raising=False)
     with pytest.raises(MediaError, match="Qt Multimedia"):
         media_facts(lambda _offset, _length: b"", 0, "film.mp4", True)
+
+
+def test_a_picture_is_made_once_and_kept_with_the_vault(tmp_path: Path, monkeypatch) -> None:
+    vault, _key = Vault.create(tmp_path / "V", "V", "pw", FAST)
+    (tmp_path / "x").write_bytes(_picture())
+    vault.add_file(tmp_path / "x", "photo.png")
+    made = _shown(vault, "photo.png", "image")
+    assert made.source
+    monkeypatch.setattr(vault_pictures, "make_preview", None)  # nothing is made from now on
+    assert _shown(vault, "photo.png", "image") == made
+    vault.rename("photo.png", "holiday.png")
+    vault.close()
+    again = Vault.open(tmp_path / "V").unlock("pw")
+    assert _shown(again, "holiday.png", "image") == made
+    again.close()
+
+
+def test_a_video_without_a_picture_is_tried_again_and_a_song_without_a_cover_is_not(tmp_path: Path, monkeypatch) -> None:
+    vault, _key = Vault.create(tmp_path / "V", "V", "pw", FAST)
+    (tmp_path / "x").write_bytes(b"data")
+    asked: list[str] = []
+    monkeypatch.setattr(vault_pictures, "media_facts", lambda _read, _size, name, picture: (asked.append(name), (None, 5.0))[1])
+    for name, kind in (("clip.mp4", "video"), ("song.mp3", "audio")):
+        vault.add_file(tmp_path / "x", name)
+        assert _shown(vault, name, kind) == _shown(vault, name, kind) == Picture("", 5.0)
+    assert asked == ["clip.mp4", "clip.mp4", "song.mp3"]
+    vault.close()
+
+
+def test_a_vault_that_takes_no_picture_still_shows_it(tmp_path: Path) -> None:
+    vault, _key = Vault.create(tmp_path / "V", "V", "pw", FAST)
+    (tmp_path / "x").write_bytes(_picture())
+    vault.add_file(tmp_path / "x", "photo.png")
+    (tmp_path / "V" / "previews").write_bytes(b"in the way")
+    assert _shown(vault, "photo.png", "image").source
+    vault.close()

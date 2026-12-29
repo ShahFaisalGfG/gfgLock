@@ -36,6 +36,8 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.material3)
     implementation(libs.core.ktx)
+    // api: the apps' launch themes take their parent from it.
+    api(libs.androidx.core.splashscreen)
     implementation(libs.haze)
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.androidx.palette.ktx)

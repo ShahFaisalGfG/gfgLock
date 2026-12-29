@@ -87,6 +87,8 @@ class VaultFoldersTest {
         assertEquals(listOf("holiday.txt"), folder.list()!!.toList())
         val alone = File(root, "Vault 1")
         vault(alone)
+        File(alone, "previews").mkdir() // from a PC
+        File(alone, "previews/0a1b").writeText("a small picture")
         assertTrue(VaultFolders.delete(alone))
         assertFalse(alone.exists())
     }

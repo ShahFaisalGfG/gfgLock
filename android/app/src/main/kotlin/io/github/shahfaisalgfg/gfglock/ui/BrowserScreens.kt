@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.gfgroyal.kit.ChipRow
+import com.gfgroyal.kit.DOT
 import com.gfgroyal.kit.EmptyState
 import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgShapes
@@ -485,7 +486,7 @@ private fun meta(item: Item): String {
         else -> ""
     }
     val date = if (item.modifiedMs > 0) DateUtils.formatDateTime(context, item.modifiedMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) else ""
-    return listOf(first, date).filter { it.isNotEmpty() }.joinToString(" · ")
+    return listOf(first, date).filter { it.isNotEmpty() }.joinToString(DOT)
 }
 
 // ── Selection ────────────────────────────────────────────────────────

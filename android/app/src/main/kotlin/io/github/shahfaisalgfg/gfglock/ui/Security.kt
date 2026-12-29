@@ -99,7 +99,7 @@ fun SecurePill(modifier: Modifier = Modifier, onHero: Boolean = false) {
     StatusPill(stringResource(R.string.screenshots_blocked), GfgIcons.Shield, color, modifier)
 }
 
-/** The cipher a file or vault is sealed with, as a chip: "AES-256-GCM · Argon2id". */
+/** The cipher a file or vault is sealed with, as a chip: "AES-256-GCM • Argon2id". */
 @Composable
 fun CipherChip(algorithm: Algorithm, modifier: Modifier = Modifier, onHero: Boolean = false) {
     val name = stringResource(if (algorithm == Algorithm.CHACHA) R.string.cipher_chacha else R.string.cipher_gcm)

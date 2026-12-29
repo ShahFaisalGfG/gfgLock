@@ -148,7 +148,7 @@ Item {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: row.isBusy ? "Working on it..."
-                    : row.isOpen ? [row._openText, row.vault.detail, row.vault.locksIn].filter(t => t.length > 0).join(" · ")
+                    : row.isOpen ? [row._openText, row.vault.detail, row.vault.locksIn].filter(t => t.length > 0).join(Theme.dot)
                     : row.vault.detail
                 font.family: Theme.fontFamilySmall
                 font.pixelSize: Theme.fontCaption

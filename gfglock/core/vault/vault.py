@@ -11,6 +11,7 @@
 #   data\ab\<id>          one blob per file (blob.py)
 #   undo\<id>             a file's old parts while a program saves into it (undo.py)
 #   inbox\<id>            files added while the vault was locked, sealed to its public key
+#   previews\<name>       small pictures of photos, videos, and songs (previews.py)
 #
 # The header's MAC uses a key derived from the master key, so a header changed on disk (a lowered
 # Argon2id cost, a public key added or swapped) is caught as soon as the vault is unlocked.
@@ -45,6 +46,7 @@ from gfglock.core.vault import keys
 from gfglock.core.vault.blob import CHUNK_SIZE, KIND_MASTER, Blob, BlobError, BlobMeta, blob_path, undo_path
 from gfglock.core.vault.index import Entry, VaultIndex, VaultPathError, clean_path
 from gfglock.core.vault.keys import NamedError, VaultKeyError
+from gfglock.core.vault.previews import PreviewStore
 from gfglock.core.vault.undo import UNDO_FOLDER
 
 VAULT_FILE = "vault.gfgv"
@@ -389,11 +391,13 @@ class UnlockedVault:
                                      "the vault's header is damaged").decode("utf-8")
         self.index = VaultIndex(folder, keys.subkey(master, b"gfgLock vault index key"), header.vault_id)
         self.index.load(reading)
+        self.previews = PreviewStore(folder, master, header.vault_id)
         if not reading:
             header.check_copy(folder)
             self._undo_cut_off_saves()
             if self.index.from_backup:
                 self._list_again()
+            self.previews.tidy(e.file_id for e in self.index.files())
 
     def _open_private(self) -> bytes | None:
         if not self.header.private_slot:
@@ -525,6 +529,7 @@ class UnlockedVault:
         updated = self._list(target, replace(entry, file_id=file_id.hex(), size=stat.st_size,
                                              mtime_ns=stat.st_mtime_ns, version=blob.version))
         blob_path(self.folder, bytes.fromhex(entry.file_id)).unlink(missing_ok=True)
+        self.previews.remove(entry.file_id)
         return updated
 
     def add_folder(self, source: Path, dest: str, progress: Progress | None = None, stop: Stop | None = None) -> list[Entry]:
@@ -604,6 +609,7 @@ class UnlockedVault:
         for entry in removed:
             if not entry.is_dir:
                 blob_path(self.folder, bytes.fromhex(entry.file_id)).unlink(missing_ok=True)
+                self.previews.remove(entry.file_id)
         return sum(1 for e in removed if not e.is_dir)
 
     def rename(self, old: str, new: str) -> Entry:

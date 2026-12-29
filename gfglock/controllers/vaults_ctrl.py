@@ -27,7 +27,7 @@ from gfglock.services.vaults import VaultService
 from gfglock.system import FILE_MANAGER, SYSTEM_NAME, TRASH
 from gfglock.system.desktop import open_apart, print_file, show_in_folder
 from gfglock.utils import paths
-from gfglock.utils.helpers import format_bytes
+from gfglock.utils.helpers import DOT, format_bytes
 from gfglock.utils.logging import reason, write_log
 from gfglock.utils.secret_clipboard import SecretClipboard
 
@@ -158,7 +158,7 @@ class VaultsController(QObject):
             if opened:
                 row["sealed"] = not opened.vault.takes_locked_files
                 files, size = opened.vault.index.totals()
-                row["detail"] = f"{files} file{'s' if files != 1 else ''} · {format_bytes(size, strip_zeros=True)}"
+                row["detail"] = f"{files} file{'s' if files != 1 else ''}{DOT}{format_bytes(size, strip_zeros=True)}"
                 left = opened.seconds_left(now)
                 row["locksIn"] = "" if left is None else _locks_in(left, opened.locking)
                 row["extendText"] = "" if left is None else extend_text(opened.minutes)

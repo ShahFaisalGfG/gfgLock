@@ -80,19 +80,14 @@ Item {
         return text
     }
 
-    // "AES-256 GCM · Names shown · Originals replaced", the Options card while it is closed.
-    function _optionsSummary() {
-        var parts = []
-        if (page.encrypting) {
-            parts.push(page._method ? page._method.label.replace(" (recommended)", "") : "")
-            parts.push(encryptNamesSwitch.checked ? "Names hidden" : "Names shown")
-            parts.push(page._keepOriginals ? "Originals kept" : "Originals replaced")
-        } else {
-            parts.push(page._keepOriginals ? "Encrypted files kept" : "Encrypted files removed")
-        }
-        parts.push(page._outputDir ? "Saved to " + page._outputDir : "Saved next to each file")
-        // No-break spaces, so a dot ends a line and never starts one.
-        return parts.filter(part => part.length > 0).join("\u00A0\u00A0·  ")
+    // The Options card while it is closed: each choice and what it is set to, in the order of the open card.
+    function _optionsSet() {
+        var place = { label: "Save to", value: page._outputDir || "Next to each file" }
+        if (!page.encrypting)
+            return [{ label: "Encrypted files", value: page._keepOriginals ? "Kept" : "Removed" }, place]
+        return [{ label: "File names", value: encryptNamesSwitch.checked ? "Hidden" : "Shown" },
+                { label: "Method", value: page._method ? page._method.label.replace(" (recommended)", "") : "" },
+                { label: "Originals", value: page._keepOriginals ? "Kept" : "Replaced" }, place]
     }
 
     function _rememberOptions() {
@@ -214,7 +209,7 @@ Item {
                             Text {
                                 textFormat: Text.PlainText
                                 text: page.queue.count === 0 ? ""
-                                    : page.queue.count + (page.queue.count === 1 ? " file" : " files") + "  ·  " + page.queue.totalSize
+                                    : page.queue.count + (page.queue.count === 1 ? " file" : " files") + Theme.dot + page.queue.totalSize
                                 font.family: Theme.fontFamilySmall
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textMuted
@@ -380,12 +375,11 @@ Item {
                     }
 
                     // The tab keeps its own choices: each change is saved for next time. Closed, the
-                    // card is one line that says what they are.
+                    // card lists what they are set to.
                     Card {
                         Layout.fillWidth: true
                         title: "Options"
                         iconName: "settings"
-                        description: page._optionsOpen ? "" : page._optionsSummary()
 
                         trailing: AppButton {
                             kind: "ghost"
@@ -394,6 +388,44 @@ Item {
                             iconName: page._optionsOpen ? "chevronUp" : "chevronDown"
                             Accessible.name: (page._optionsOpen ? "Close options" : "Change options")
                             onClicked: page._optionsOpen = !page._optionsOpen
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: !page._optionsOpen
+                            spacing: Theme.spaceSm
+
+                            Repeater {
+                                model: page._optionsSet()
+
+                                RowLayout {
+                                    id: optionSet
+                                    required property var modelData
+                                    spacing: Theme.spaceMd
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: optionSet.modelData.label + ": " + optionSet.modelData.value
+
+                                    Text {
+                                        textFormat: Text.PlainText
+                                        Layout.preferredWidth: 110
+                                        text: optionSet.modelData.label
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.textMuted
+                                        Accessible.ignored: true
+                                    }
+                                    Text {
+                                        textFormat: Text.PlainText
+                                        Layout.fillWidth: true
+                                        text: optionSet.modelData.value
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.text
+                                        elide: Text.ElideMiddle // the end of a folder's path says the most
+                                        Accessible.ignored: true
+                                    }
+                                }
+                            }
                         }
 
                         FormRow {

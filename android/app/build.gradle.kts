@@ -66,7 +66,6 @@ kotlin {
 dependencies {
     implementation(project(":argon2"))
     implementation(project(":kit"))
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)
     implementation(platform(libs.compose.bom))

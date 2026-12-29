@@ -168,7 +168,7 @@ Rectangle {
                 id: detailText
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
-                text: fileItem.message ? fileItem.message : fileItem.size + "  ·  " + fileItem.folder
+                text: fileItem.message ? fileItem.message : fileItem.size + Theme.dot + fileItem.folder
                 font.family: Theme.fontFamilySmall
                 font.pixelSize: Theme.fontCaption
                 color: fileItem.status === "failed" ? Theme.danger : Theme.textMuted

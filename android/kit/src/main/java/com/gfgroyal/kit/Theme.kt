@@ -32,6 +32,9 @@ import androidx.core.view.WindowCompat
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
 
+/** Between the facts of one line: "3 files • 12 MB". */
+const val DOT = " • "
+
 /**
  * gfgRoyal Aurora: Material 3 in the app's [brand], with Manrope titles, the kit's shapes, and the
  * effects this phone can run ([forceSimple] turns every fallback on, for testing). The status and

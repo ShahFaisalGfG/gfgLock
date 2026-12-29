@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gfgroyal.kit.DOT
 import com.gfgroyal.kit.GfgIcons
 import com.gfgroyal.kit.GfgShapes
 import com.gfgroyal.kit.GlassDialog
@@ -127,7 +128,7 @@ private fun FileProgress(progress: BatchProgress) {
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(GfgShapes.pill),
         )
         val count = if (progress.total > 1) stringResource(R.string.count_of, progress.index + 1, progress.total) else null
-        Text(listOfNotNull(count, rememberSpeed(progress)).joinToString(" \u00b7 "), style = MaterialTheme.typography.bodyMedium, color = quiet())
+        Text(listOfNotNull(count, rememberSpeed(progress)).joinToString(DOT), style = MaterialTheme.typography.bodyMedium, color = quiet())
     }
 }
 

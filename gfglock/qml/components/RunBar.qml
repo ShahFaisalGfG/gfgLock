@@ -112,7 +112,7 @@ Rectangle {
                             var verb = bar.controller.checking ? "checked" : "done"
                             // Several files run at once, so count finished files rather than "file N of M".
                             return bar.controller.filesDone + " of " + bar.controller.filesTotal + " files " + verb
-                                + (bar.controller.currentFile ? "  ·  " + bar.controller.currentFile : "")
+                                + (bar.controller.currentFile ? Theme.dot + bar.controller.currentFile : "")
                         }
                         // The list's scan banner shows the count, and its empty state says what to add.
                         if (bar.scanning) return "Scanning..."
@@ -137,8 +137,8 @@ Rectangle {
                     Layout.alignment: Qt.AlignTop
                     Layout.topMargin: 2
                     visible: bar.busy
-                    text: Math.round(bar.controller.progress * 100) + "%  ·  " + bar._clock(bar._elapsed)
-                        + (bar.controller.timeLeft ? "  ·  " + bar.controller.timeLeft : "")
+                    text: Math.round(bar.controller.progress * 100) + "%" + Theme.dot + bar._clock(bar._elapsed)
+                        + (bar.controller.timeLeft ? Theme.dot + bar.controller.timeLeft : "")
                     font.family: Theme.fontFamilySmall
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textMuted
