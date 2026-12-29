@@ -26,13 +26,13 @@ jobs:
       TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.event.release.tag_name }}
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $url = "https://github.com/microsoft/winget-create/releases/download/$env:WINGETCREATE_VERSION/wingetcreate.exe"
-          Invoke-WebRequest -Uri $url -OutFile wingetcreate.exe
+          Invoke-WebRequest -Uri $url -OutFile wingetcreate.exe -MaximumRetryCount 5 -RetryIntervalSec 15
           $hash = (Get-FileHash wingetcreate.exe -Algorithm SHA256).Hash
           if ($hash -ne $env:WINGETCREATE_SHA256) {
             Write-Error "wingetcreate.exe has SHA256 $hash, expected $env:WINGETCREATE_SHA256"

@@ -46,7 +46,7 @@ gfgLock 3.2.1 offers this version on its own and installs it when you close gfgL
 - **Check** on the Decrypt tab tests the password and the files without writing anything.
 - **Plain reasons** for every failure, found before any file changes where possible.
 - **Big batches:** time remaining, the files at work shown first, **Show failed only**, **Select failed**, and **Copy results**.
-- **A Windows 11 look:** the tabs move to a navigation pane down the left, with **Settings** at its foot, and the window takes Mica, Windows' own shadow and rounded corners, and Snap Layouts on Maximize.
+- **A Windows 11 look:** the tabs move to a navigation pane down the left, with **Preferences** at its foot, and the window takes Mica, Windows' own shadow and rounded corners, and Snap Layouts on Maximize.
 - **File icons:** each file shows what kind it is, with a lock on encrypted ones.
 - **The PC stays awake** while files are encrypted or decrypted, and the taskbar button shows the progress.
 - **Calmer interface:** motion that eases between states (and stays still when Windows' animation effects are off), themed tooltips, and an About dialog with every shortcut.

@@ -1,0 +1,32 @@
+name: Retry
+description: Runs a command that downloads something, and runs it again when it fails, so a network error doesn't fail a whole run.
+
+inputs:
+  run:
+    description: The command, run by Bash on every system
+    required: true
+  attempts:
+    description: How many times to try
+    default: '4'
+  working-directory:
+    description: Where to run it
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RETRY_COMMAND: ${{ inputs.run }}
+        RETRY_ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        for attempt in $(seq "$RETRY_ATTEMPTS"); do
+          if bash -eo pipefail -c "$RETRY_COMMAND"; then exit 0; fi
+          if [ "$attempt" -lt "$RETRY_ATTEMPTS" ]; then
+            echo "::notice::Attempt $attempt of $RETRY_ATTEMPTS failed; trying again."
+            sleep $((attempt * 15))
+          fi
+        done
+        echo "::error::Failed $RETRY_ATTEMPTS times: $RETRY_COMMAND"
+        exit 1

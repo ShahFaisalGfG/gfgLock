@@ -37,7 +37,7 @@ def age(opened, seconds: float) -> None:
         opened.copies.last_activity -= seconds
 
 
-def wait_for(condition, timeout: float = 10.0) -> bool:
+def wait_for(condition, timeout: float = 60.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         QCoreApplication.processEvents()

@@ -62,7 +62,9 @@ ColumnLayout {
         verticalAlignment: TextInput.AlignVCenter
         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
         Accessible.name: field.label
-        Accessible.description: field.errorText || field.helpText
+        // Qt gives the box no name while the password is hidden, so the description says what it is.
+        Accessible.description: [revealButton.checked ? "" : field.label, field.errorText || field.helpText]
+            .filter(text => text.length > 0).join(". ")
         Accessible.passwordEdit: !revealButton.checked
         onAccepted: field.accepted()
         onEditingFinished: field.editingFinished()

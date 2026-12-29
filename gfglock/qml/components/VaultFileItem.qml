@@ -110,6 +110,7 @@ Item {
             }
         }
         AppButton {
+            Accessible.description: item.name
             kind: "ghost"
             compact: true
             iconName: "more"

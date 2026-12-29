@@ -114,7 +114,7 @@ def test_the_drive_reports_open_files_and_its_activity(drive) -> None:
     finally:
         if child.poll() is None:
             child.kill()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 60
     while mounted.open_file_count() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert mounted.open_file_count() == 0

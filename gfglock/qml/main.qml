@@ -202,7 +202,7 @@ AppWindow {
             NavPaneItem {
                 Layout.fillWidth: true
                 compact: navPane.compact
-                text: "Settings"
+                text: "Preferences"
                 iconName: "settings"
                 toolTipText: "Preferences (Ctrl+,)"
                 onClicked: mainWin.openPreferences()

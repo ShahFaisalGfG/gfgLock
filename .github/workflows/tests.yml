@@ -8,7 +8,7 @@ name: Tests
 on:
   push:
     branches: ['**']
-  pull_request:
+  pull_request:  # from forks only; this repository's branches are tested by their pushes
 
 permissions:
   contents: read
@@ -18,23 +18,25 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: windows-2025
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
 
       - name: Install Python dependencies
-        shell: pwsh
-        run: pip install -r requirements.txt
+        uses: ./.github/actions/retry
+        with:
+          run: pip install -r requirements.txt
 
       - name: Run tests
         shell: pwsh
@@ -42,11 +44,14 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+      - name: Install pyright
+        uses: ./.github/actions/retry
+        with:
+          run: npm install --global pyright@${{ env.PYRIGHT_VERSION }}
+
       - name: Type-check with pyright
         shell: pwsh
         run: |
-          npm install --global "pyright@$env:PYRIGHT_VERSION"
-          if ($LASTEXITCODE -ne 0) { throw "pyright install failed (exit $LASTEXITCODE)" }
           pyright --pythonpath (Get-Command python).Source gfglock
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -58,30 +63,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   native:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     # Visual Studio 2022 (17.x) builds the native module, matching the VC++ runtime PySide6 and
     # Python ship (scripts/build_native.ps1); windows-2025 runners no longer carry it.
     runs-on: windows-2022
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
 
       - name: Install Python dependencies
-        shell: pwsh
-        run: pip install -r requirements.txt
+        uses: ./.github/actions/retry
+        with:
+          run: pip install -r requirements.txt
 
       # The same cache as the release workflow: vcpkg's binary cache holds the built OpenSSL
       # package and .vcpkg the pinned vcpkg tool, so OpenSSL is compiled once per key.
       - name: Cache vcpkg
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .vcpkg
@@ -107,13 +114,14 @@ jobs:
         run: python -m pytest -q
 
   linux:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     # gfgLock for Linux, tested in the container it is built in, whose Ubuntu 22.04 libraries are old enough for every
     # distribution gfgLock supports (scripts/linux/Dockerfile).
     runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -121,7 +129,9 @@ jobs:
         run: test ! -e gfglock/config/update_staging.py
 
       - name: Build the container
-        run: docker build -f scripts/linux/Dockerfile -t gfg-linux .
+        uses: ./.github/actions/retry
+        with:
+          run: docker build -f scripts/linux/Dockerfile -t gfg-linux .
 
       - name: Build the native engine
         run: docker run --rm -v "$PWD:/src" gfg-linux sh scripts/linux/build_native.sh
@@ -133,6 +143,7 @@ jobs:
           -v "$PWD:/src" gfg-linux sh scripts/linux/test.sh
 
   android:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     # gfgLock for Android reads and writes the desktop's files and vaults. The vectors the desktop's
     # Python code makes (scripts/make_test_vectors.py) must be current, the Kotlin format module must
     # pass against them, and the desktop must open the files and vaults the Kotlin tests write.
@@ -140,18 +151,20 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        uses: ./.github/actions/retry
+        with:
+          run: pip install -r requirements.txt
 
       - name: Check the Android test vectors are current
         run: python scripts/make_test_vectors.py --check

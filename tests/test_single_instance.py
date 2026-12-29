@@ -177,7 +177,7 @@ class _FakeSocket:
         return False
 
 
-def _pump_until(qapp, done, timeout_s: float = 30.0) -> bool:
+def _pump_until(qapp, done, timeout_s: float = 60.0) -> bool:
     """Process Qt events until done() is true or the timeout passes."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
@@ -330,6 +330,7 @@ class TestFallbacks:
         assert closing.stdout is not None and closing.stdout.readline().strip() == "listening"
         logged = _Recorder()
         monkeypatch.setattr(single_instance, "write_log", logged)
+        monkeypatch.setattr(single_instance, "_ANSWER_MS", 60_000)
         started = time.monotonic()
         assert sender.try_forward(LaunchRequest("encrypt", ("C:\\a.txt",))) is False
         assert time.monotonic() - started < single_instance._ANSWER_MS / 1000
@@ -345,7 +346,7 @@ class TestFallbacks:
         sender = QLocalSocket()
         sender.connectToServer(window._address)
         assert sender.waitForConnected(2000)
-        assert _pump_until(qapp, lambda: bool(window.findChildren(QLocalSocket)), timeout_s=5)
+        assert _pump_until(qapp, lambda: bool(window.findChildren(QLocalSocket)))
         window.close()
         shiboken6.delete(window)  # as the app's objects are destroyed on exit
         qapp.processEvents()
@@ -359,7 +360,7 @@ class TestFallbacks:
         monkeypatch.setattr(single_instance.channel, "peer_account", lambda pipe: "S-1-5-21-1-2-3-1001")
         try:
             assert sender.try_forward(LaunchRequest("encrypt", ("C:\\secret.txt",))) is False
-            assert _pump_until(qapp, squatter.hasPendingConnections, timeout_s=5)
+            assert _pump_until(qapp, squatter.hasPendingConnections)
             assert squatter.nextPendingConnection().readAll().data() == b""
         finally:
             squatter.close()

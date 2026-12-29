@@ -4,7 +4,7 @@ Every setting in gfgLock's Preferences window and on the tabs' **Options** cards
 
 [Back to the README](../readme.md)
 
-Open **Preferences** with **Settings** at the bottom of the navigation pane (**Ctrl+,**). Each change is saved as you make it, and **Close** or **Esc** closes the window. **Reset to defaults** asks first, then saves the defaults at once. The `gfglock settings` command reads and changes the same preferences.
+Open **Preferences** at the bottom of the navigation pane (**Ctrl+,**). Each change is saved as you make it, and **Close** or **Esc** closes the window. **Reset to defaults** asks first, then saves the defaults at once. The `gfglock settings` command reads and changes the same preferences.
 
 Each tab keeps its own choices on its **Options** card and remembers them: the encryption method and **Hide file names** (Encrypt), **Keep the originals** (or keep the encrypted files, on Decrypt), and **Save to** (next to each file, or a folder you choose).
 
