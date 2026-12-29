@@ -121,7 +121,7 @@ def seeded(label: str) -> Iterator[_Stream]:
         stack.enter_context(mock.patch.object(keys_mod, "X25519PrivateKey", _X25519))
         stack.enter_context(mock.patch.object(blob_mod.os, "urandom", stream.take))
         stack.enter_context(mock.patch.object(vault_mod, "datetime", _FixedDatetime))
-        stack.enter_context(mock.patch.object(vault_mod, "time", SimpleNamespace(time_ns=lambda: FIXED_NS)))
+        stack.enter_context(mock.patch.object(vault_mod, "time", SimpleNamespace(time_ns=lambda: FIXED_NS, time=lambda: FIXED_NS / 1e9)))
         yield stream
 
 

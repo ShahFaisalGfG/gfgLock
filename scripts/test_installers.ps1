@@ -71,13 +71,17 @@ foreach ($kind in "user", "system") {
     Check "${kind}: $Released installs" (($code = Invoke-Setup $before) -eq "0") $code
     $folder = Test-Installed "$kind, $Released" $old
     Test-Start $folder "$kind, $Released"
-    $kept = (Test-Path $settings) ? (Get-FileHash $settings).Hash : ""
+    # A choice the user made, to follow through the update; an app may write no settings before the first one.
+    $null = New-Item (Split-Path $settings) -ItemType Directory -Force
+    '{"theme": "dark"}' | Set-Content $settings
+    $kept = (Get-FileHash $settings).Hash
 
     Check "${kind}: this version installs over it" (($code = Invoke-Setup $new) -eq "0") $code
     $folder = Test-Installed "$kind, updated" $meta.Version
-    Check "${kind}: the settings are as they were" ($kept -and (Test-Path $settings) -and (Get-FileHash $settings).Hash -eq $kept) "before '$kept'"
+    Check "${kind}: the settings are as they were" ((Test-Path $settings) -and (Get-FileHash $settings).Hash -eq $kept)
     Check "${kind}: the command line answers" ("$(& (Join-Path $folder $Cli) --version)".Contains($meta.Version))
     Test-Start $folder "$kind, updated"
+    Check "${kind}: the updated app keeps the user's choice" ((Get-Content $settings -Raw | ConvertFrom-Json).theme -eq "dark")
 
     foreach ($round in "after the update", "after a first install") {
         $uninstall = (Get-Entries).UninstallString.Trim('"')
