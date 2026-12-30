@@ -44,6 +44,9 @@ ComboBox {
     font.pixelSize: Theme.fontBody
     hoverEnabled: true
 
+    TypeAhead { id: typeAhead; box: control }
+    Keys.onPressed: event => event.accepted = typeAhead.take(event)
+
     Accessible.name: control.accessibleName
     Accessible.description: control.toolTipText
 

@@ -39,6 +39,7 @@ StyledComboBox 1.0 StyledComboBox.qml
 StyledTextField 1.0 StyledTextField.qml
 TitleBar 1.0 TitleBar.qml
 Toast 1.0 Toast.qml
+TypeAhead 1.0 TypeAhead.qml
 UpdateButton 1.0 UpdateButton.qml
 UpdateNotice 1.0 UpdateNotice.qml
 VaultFileCard 1.0 VaultFileCard.qml
