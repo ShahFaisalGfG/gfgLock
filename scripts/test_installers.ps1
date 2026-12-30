@@ -5,11 +5,12 @@
 #   ./scripts/test_installers.ps1 -Released v3.2.1 -Cli bin\gfglock.exe
 #
 # It installs and uninstalls the app, and uninstalling deletes the user's settings, so it runs
-# only on GitHub's machines (.github/workflows/installers.yml). gfgLock and gfgRoyal Media Downloader
-# share this file: keep the copies identical.
+# only on GitHub's machines (.github/workflows/installers.yml). gfgLock, gfgRoyal Media Downloader, and
+# CC-Gen-Ultimate share this file: keep the copies identical.
 param(
     [Parameter(Mandatory)] [string]$Released,  # the tag of the version users have now
-    [Parameter(Mandatory)] [string]$Cli        # the command-line tool, inside the install folder
+    [Parameter(Mandatory)] [string]$Cli,       # the command-line tool, inside the install folder
+    [string]$Section = ""                      # the part of settings.json that holds the theme, if it has parts
 )
 
 if (-not $env:GITHUB_ACTIONS) { throw "This installs and uninstalls the app and deletes its settings. It runs only on GitHub's machines." }
@@ -73,7 +74,8 @@ foreach ($kind in "user", "system") {
     Test-Start $folder "$kind, $Released"
     # A choice the user made, to follow through the update; an app may write no settings before the first one.
     $null = New-Item (Split-Path $settings) -ItemType Directory -Force
-    '{"theme": "dark"}' | Set-Content $settings
+    $choice = @{ theme = "dark" }
+    ($Section ? @{ $Section = $choice } : $choice) | ConvertTo-Json | Set-Content $settings
     $kept = (Get-FileHash $settings).Hash
 
     Check "${kind}: this version installs over it" (($code = Invoke-Setup $new) -eq "0") $code
@@ -81,7 +83,8 @@ foreach ($kind in "user", "system") {
     Check "${kind}: the settings are as they were" ((Test-Path $settings) -and (Get-FileHash $settings).Hash -eq $kept)
     Check "${kind}: the command line answers" ("$(& (Join-Path $folder $Cli) --version)".Contains($meta.Version))
     Test-Start $folder "$kind, updated"
-    Check "${kind}: the updated app keeps the user's choice" ((Get-Content $settings -Raw | ConvertFrom-Json).theme -eq "dark")
+    $saved = Get-Content $settings -Raw | ConvertFrom-Json
+    Check "${kind}: the updated app keeps the user's choice" (($Section ? $saved.$Section : $saved).theme -eq "dark")
 
     foreach ($round in "after the update", "after a first install") {
         $uninstall = (Get-Entries).UninstallString.Trim('"')
