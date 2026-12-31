@@ -14,7 +14,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from gfglock import system
-from gfglock.system.desktop import QuitSignals
+from gfglock.system.desktop import QuitSignals, dialog_arguments
 from gfglock.ui.boot_thread import BootThread
 from gfglock.ui.splash_screen import SplashScreen
 from gfglock.ui.window_chrome import WindowChrome, mica_available
@@ -318,7 +318,7 @@ def main() -> None:
     # Qt's own 15000 moves a list less the faster the wheel turns: 34 pixels a notch, where a slow one gives 71.
     os.environ.setdefault("QT_QUICK_FLICKABLE_WHEEL_DECELERATION", "6000")
 
-    app = QApplication(sys.argv)
+    app = QApplication(sys.argv + dialog_arguments())
     app.setDesktopFileName("gfglock")  # the menu entry the window belongs to on Linux
     app.setStyle("Fusion")
 

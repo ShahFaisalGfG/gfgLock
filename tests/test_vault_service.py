@@ -19,7 +19,7 @@ from gfglock.core.vault.vault import Vault
 from gfglock.services import vault_drive
 from gfglock.controllers.vaults_ctrl import VaultsController, extend_text
 from gfglock.services.vaults import VaultService
-from gfglock.utils.settings import get_default_settings, save_settings
+from gfglock.utils.settings import get_default_settings, load_settings, save_settings
 
 FAST = KdfParams(memory_kib=64, iterations=1, lanes=1)
 
@@ -132,6 +132,20 @@ def test_extending_adds_a_period_each_time_and_says_how_much(service) -> None:
     assert left == pytest.approx(59 * 60 + 2 * 3600, abs=3)
     assert extend_text(60) == "Extend by 1 hour" and extend_text(120) == "Extend by 2 hours"
     assert extend_text(5) == "Extend by 5 minutes"
+
+
+def test_an_open_vault_follows_the_setting_when_something_else_changes_it(service) -> None:
+    svc, vault_id, _events = service
+    svc.unlock(vault_id, "pw")
+    assert wait_for(lambda: svc.is_open(vault_id))
+    opened = svc.get(vault_id)
+    assert opened is not None and opened.minutes == 60
+    settings = load_settings()
+    settings["vaults"]["auto_lock_minutes"] = 5  # `gfglock settings set` writes the file, and no more
+    save_settings(settings)
+    svc.tick()
+    left = opened.seconds_left(time.monotonic())
+    assert opened.minutes == 5 and left is not None and 290 < left <= 300
 
 
 def test_never_means_no_auto_lock(service) -> None:

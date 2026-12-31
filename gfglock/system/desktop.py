@@ -8,6 +8,7 @@
 #   system_theme()         "light" or "dark"
 #   animations_on()        False when the user turned animations off
 #   caps_lock_on()
+#   dialog_arguments()     what the app object needs on Linux to open the desktop's own file dialogs
 #   keep_awake(on)         no sleep while a run goes on
 #   SessionWatcher(call)   calls back when the screen locks, the user signs out, or the PC goes to sleep
 #   desktop_notices(parent)  the desktop's own notifications; None on Windows, where the app shows its card
@@ -28,14 +29,19 @@ if sys.platform == "win32":
     from gfglock.system.desktop_windows import (CHOOSES_APPS, QuitSignals, SessionWatcher, animations_on, caps_lock_on, choose_app,
                                                 keep_awake, open_apart, open_path, print_file, show_in_folder,
                                                 system_theme)
+
+    def dialog_arguments() -> list[str]:
+        return []
 else:
     from gfglock.system.desktop_linux import (CHOOSES_APPS, QuitSignals, SessionWatcher, animations_on, caps_lock_on, choose_app,
                                               keep_awake, open_apart, open_path, print_file, show_in_folder,
                                               system_theme)
+    from gfglock.system.dialogs_linux import dialog_arguments
     from gfglock.system.notices_linux import DesktopNotices
 
 __all__ = ["CHOOSES_APPS", "QuitSignals", "SessionWatcher", "animations_on", "caps_lock_on", "choose_app", "keep_awake",
-           "desktop_notices", "open_apart", "open_path", "print_file", "show_in_folder", "system_theme"]
+           "desktop_notices", "dialog_arguments", "open_apart", "open_path", "print_file", "show_in_folder",
+           "system_theme"]
 
 
 def desktop_notices(parent: QObject) -> Any:

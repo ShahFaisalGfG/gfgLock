@@ -37,6 +37,7 @@ gfgLock 3.2.1 offers this version on its own and installs it when you close gfgL
 - **Two packages:** an AppImage that runs on distributions from 2022 or later and updates itself, and a `.deb` for Ubuntu, Debian, and Linux Mint, with a menu entry, file types, and the file manager's right-click menu.
 - **The same files and vaults.** What one system encrypts opens on the others: Windows, Linux, and Android.
 - **Vaults** open through FUSE 3, with the same rules as on Windows: hidden from other programs unless a vault shows as a drive, and read-only there unless you allow changes. They lock with the screen, on sleep, and when you sign out.
+- **It feels at home:** notifications and file dialogs are your desktop's own, on KDE Plasma, GNOME, and others.
 - [gfgLock on Linux](https://github.com/ShahFaisalGfG/gfgLock/blob/main/docs/linux.md) covers installing, updating, and where things are.
 
 ## Also new

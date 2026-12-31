@@ -345,12 +345,16 @@ class VaultService(QObject):
         for opened in self._open.values():
             opened.known = listed.get(opened.known.vault_id, opened.known)
             opened.set_rights()
-            minutes = self.minutes_for(opened.known)
-            if minutes != opened.minutes:
-                opened.minutes = minutes
-                opened.deadline = 0.0  # the new period counts from the last use
-                opened.warned = False
+            self._set_minutes(opened)
         self.changed.emit()
+
+    def _set_minutes(self, opened: OpenVault) -> None:
+        """Give an open vault the auto-lock time it has now."""
+        minutes = self.minutes_for(opened.known)
+        if minutes != opened.minutes:
+            opened.minutes = minutes
+            opened.deadline = 0.0  # the new period counts from the last use
+            opened.warned = False
 
     def lock_all(self, force: bool = True) -> None:
         for opened in list(self._open.values()):
@@ -382,6 +386,7 @@ class VaultService(QObject):
                 if opened.known.close_files or opened.open_files() == 0:
                     self._close(opened)
                 continue
+            self._set_minutes(opened)  # the command line may have changed the setting
             left = opened.seconds_left(now)
             if left is None:
                 continue
