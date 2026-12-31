@@ -20,6 +20,7 @@ build.ninja
 cmake_install.cmake
 *.slnx
 *.pyd
+*.so
 # vcpkg applocal-deploy copies these runtime DLLs next to gfglock_native.pyd
 gfglock/core/*.dll
 gfglock/core/Release/
