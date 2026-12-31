@@ -59,6 +59,7 @@ gfgLock 3.2.1 offers this version on its own and installs it when you close gfgL
 - With temporary copies, a decrypted copy sits on the disk while it is open, and an SSD can't promise that a deleted copy is gone. Use the drive when you can.
 - Fixed: files opened with gfgLock while its window was already open were now and then lost on a busy PC.
 - Fixed: the portable `.7z` kept its settings in `%APPDATA%\gfgLock` instead of beside itself.
+- Fixed: uninstalling left an empty folder, a cache, and the update state behind. Your list of vaults stays, and the vaults themselves are never touched.
 - Fixed: long lists barely moved when the mouse wheel was turned fast.
 - Fixed: typing in a list of choices finds the entry that begins with the letters typed together, where each letter searched on its own before.
 - Fixed: windows for choosing files and folders opened in gfgLock's own program folder; they open in Documents.
