@@ -36,12 +36,21 @@ Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
 Type: files; Name: "{userprograms}\{cm:UninstallProgram,{#MyAppName}}.lnk"
 
 [UninstallDelete]
-; Installed files are removed by the uninstaller itself. This user's settings and logs (in
-; %APPDATA%\gfgLock) go too. Folders go only when empty, so an install location that already
-; held other files never loses them.
+; Installed files are removed by the uninstaller itself. This user's settings, update state, and logs
+; (Roaming) and downloaded updates and Qt's cache (Local) go too. The list of vaults stays, because it
+; holds the names of locked vaults and tells when an older copy of one was put back; so do open copies
+; that couldn't be saved into their vault yet. Folders go only when empty, so an install location that
+; already held other files never loses them.
 Type: files; Name: "{userappdata}\{#MyAppName}\settings.json"
 Type: files; Name: "{userappdata}\{#MyAppName}\settings.json.tmp"
+Type: files; Name: "{userappdata}\{#MyAppName}\updates.json"
+Type: files; Name: "{userappdata}\{#MyAppName}\updates.json.tmp"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\logs"
+Type: filesandordirs; Name: "{localappdata}\{#MyAppName}\updates"
+Type: filesandordirs; Name: "{localappdata}\{#MyAppName}\cache"
+Type: dirifempty; Name: "{localappdata}\{#MyAppName}\Open"
+Type: dirifempty; Name: "{localappdata}\{#MyAppName}\Mounts"
+Type: dirifempty; Name: "{localappdata}\{#MyAppName}"
 Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
 Type: dirifempty; Name: "{app}"
 

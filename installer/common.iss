@@ -201,6 +201,10 @@ Filename: "{#RepoUrl}"; Description: "View README on GitHub"; Flags: shellexec n
 [UninstallDelete]
 ; Shell DLLs moved aside by an upgrade (MoveShellDllAside) once nothing holds them any more
 Type: files; Name: "{app}\gfglock_shell.*.old"
+; Folders an update found already there: its uninstall log doesn't list them, and with them the
+; install folder would stay behind, empty.
+Type: dirifempty; Name: "{app}\icons"
+Type: dirifempty; Name: "{app}\bin"
 
 #include "update_support.iss"
 

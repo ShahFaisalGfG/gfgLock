@@ -5,8 +5,8 @@
 #   ./scripts/test_installers.ps1 -Released v3.2.1 -Cli bin\gfglock.exe
 #
 # It installs and uninstalls the app, and uninstalling deletes the user's settings, so it runs
-# only on GitHub's machines (.github/workflows/installers.yml). gfgLock, gfgRoyal Media Downloader, and
-# CC-Gen-Ultimate share this file: keep the copies identical.
+# only on GitHub's machines (.github/workflows/installers.yml). gfgLock, gfgRoyal Media Downloader,
+# gfgShield, and CC-Gen-Ultimate share this file: keep the copies identical.
 param(
     [Parameter(Mandatory)] [string]$Released,  # the tag of the version users have now
     [Parameter(Mandatory)] [string]$Cli,       # the command-line tool, inside the install folder
@@ -90,8 +90,13 @@ foreach ($kind in "user", "system") {
         $uninstall = (Get-Entries).UninstallString.Trim('"')
         Check "${kind}: uninstalls $round" (($code = Invoke-Setup $uninstall) -eq "0") $code
         for ($i = 0; $i -lt 30 -and (Test-Path $folder); $i++) { Start-Sleep 1 }  # it deletes itself last
-        $left = (Test-Path $folder) ? (Get-ChildItem $folder -Recurse -File | Select-Object -First 5 -ExpandProperty FullName) : @()
+        $left = (Test-Path $folder) ? @($folder) + @(Get-ChildItem $folder -Recurse | Select-Object -First 5 -ExpandProperty FullName) : @()
         Check "${kind}: nothing left of the program $round" (-not $left) "$left"
+        if ($kind -eq "user") {  # the version for all users keeps every user's data
+            $data = $env:APPDATA, $env:LOCALAPPDATA | Join-Path -ChildPath $meta.AppName
+            $left = $data | Where-Object { Test-Path $_ } | ForEach-Object { $_; (Get-ChildItem $_ -Recurse | Select-Object -First 5).FullName }
+            Check "${kind}: nothing left of the user's data $round" (-not $left) "$left"
+        }
         Check "${kind}: gone from Windows' app list $round" (-not (Get-Entries))
         $paths = [Environment]::GetEnvironmentVariable("Path", "User"), [Environment]::GetEnvironmentVariable("Path", "Machine")
         Check "${kind}: gone from PATH $round" (-not ($paths -join ";").Contains($folder))

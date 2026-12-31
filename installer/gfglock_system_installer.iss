@@ -77,6 +77,8 @@ procedure KeepUserData();
 begin
   if MoveDataItem('settings.json', UserDataDir(), KeptDataDir()) then
     UserDataMoved := True;
+  if MoveDataItem('updates.json', UserDataDir(), KeptDataDir()) then
+    UserDataMoved := True;
   if MoveDataItem('logs', UserDataDir(), KeptDataDir()) then
     UserDataMoved := True;
 end;
@@ -87,6 +89,7 @@ begin
   if not UserDataMoved then
     Exit;
   MoveDataItem('settings.json', KeptDataDir(), UserDataDir());
+  MoveDataItem('updates.json', KeptDataDir(), UserDataDir());
   MoveDataItem('logs', KeptDataDir(), UserDataDir());
   RemoveDir(KeptDataDir());
   UserDataMoved := False;
