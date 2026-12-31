@@ -114,7 +114,7 @@ def test_the_warning_comes_before_the_auto_lock_and_extending_buys_one_more_peri
     assert left == pytest.approx(60 + 3600, abs=3)
     svc.tick()
     assert svc.is_open(vault_id)
-    age(opened, 61 * 60)
+    age(opened, 61 * 60 + 1)  # past the deadline, whatever the clock rounds to
     svc.tick()
     assert not svc.is_open(vault_id) and ("locked", vault_id) in events
 
