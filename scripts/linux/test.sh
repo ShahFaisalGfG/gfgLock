@@ -4,7 +4,9 @@
 #   docker run --rm --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
 #       -v "$PWD:/src" gfg-linux sh scripts/linux/test.sh [PYTEST ARGUMENTS]
 set -eu
-cp -r /src /home/tester/src
+mkdir /home/tester/src
+tar -C /src --exclude=./.git --exclude=./.venv --exclude=./.vcpkg --exclude=./build --exclude=./dist --exclude=./native/build \
+    --exclude=./android/build --exclude=./android/.gradle --exclude=./android/app/build --exclude=./android/argon2/build --exclude=./android/kit/build -cf - . | tar -C /home/tester/src -xf -
 chown -R tester:tester /home/tester
 chmod 666 /dev/fuse
 cd /home/tester/src

@@ -21,7 +21,7 @@ Delete this file to keep them in %APPDATA%\gfgLock instead.
 # the list complete).
 $OtherSystem = @(
     "gfglock.services.media_qt", "gfglock.services.recycle_linux", "gfglock.services.update_linux",
-    "gfglock.services.vault_fuse", "gfglock.system.channel_linux", "gfglock.system.desktop_linux",
+    "gfglock.services.vault_fuse", "gfglock.system.channel_linux", "gfglock.system.desktop_linux", "gfglock.system.notices_linux",
     "gfglock.system.linux"
 )
 

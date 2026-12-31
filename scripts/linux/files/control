@@ -3,7 +3,7 @@ Version: @VERSION@
 Architecture: amd64
 Maintainer: Shah Faisal <shahfaisalgfg@gmail.com>
 Installed-Size: @SIZE@
-Depends: libc6 (>= 2.35), libstdc++6, fuse3, libegl1, libgl1, libopengl0, libglib2.0-0 | libglib2.0-0t64, libdbus-1-3, libfontconfig1, libfreetype6, libharfbuzz0b, libx11-6, libx11-xcb1, libxcb1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libpulse0, zlib1g, libexpat1, libuuid1, ca-certificates, xdg-utils
+Depends: libc6 (>= 2.35), libstdc++6, fuse3, libegl1, libgl1, libopengl0, libglib2.0-0 | libglib2.0-0t64, libdbus-1-3, libfontconfig1, libfreetype6, libharfbuzz0b, libx11-6, libx11-xcb1, libxcb1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libpulse0, zlib1g, libexpat1, libuuid1, libcom-err2, ca-certificates, xdg-utils
 Recommends: python3-nautilus, libva2, libva-drm2, libva-x11-2
 Section: utils
 Priority: optional

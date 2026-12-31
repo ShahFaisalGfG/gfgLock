@@ -6,7 +6,9 @@ import QtQuick.Window
 // The app's desktop notification: a card at the bottom-right of the work area (the screen without
 // its taskbar) of the screen the app's window is on, above other windows, that never takes the
 // keyboard from what the user is doing. Windows' tray messages can't hold buttons or follow the
-// app's theme, so every gfgRoyal app shows its notifications with this card.
+// app's theme, so every gfgRoyal app shows its notifications with this card. On Linux the desktop
+// shows them instead (system/notices_linux.py), with the same buttons: Wayland doesn't let a program
+// place its windows. The card is then only for a desktop without notifications.
 // show() fills it in; it slides in, and hides itself after `timeoutMs` (held while the pointer is
 // over it), when a button or its close button is pressed, or, with `hideWhenAppActive`, once the
 // user is back in the app. The same file is kept in every gfgRoyal app.
@@ -25,6 +27,11 @@ Window {
     property bool hideWhenAppActive: false
     // The window whose screen the card appears on; without one, the primary screen.
     property var anchorWindow: null
+    // The desktop's notifications (null on Windows), and what this card's are called there.
+    readonly property var _desktop: appController.desktopNotices || null
+    readonly property string _key: String(card)
+    // Until it was dismissed or its time was up, wherever it shows.
+    readonly property bool showing: card.visible || hideTimer.running
 
     signal primaryClicked()
     signal secondaryClicked()
@@ -35,18 +42,26 @@ Window {
         card.message = messageText
         card.primaryText = primary || ""
         card.secondaryText = secondary || ""
+        // Also for the desktop's: KDE keeps one that expired in its history, and doesn't tell.
+        hideTimer.restart()
+        if (!card._desktop || !card._desktop.show(card._key, card.heading, card.message, card.primaryText,
+                                                  card.secondaryText, card.clickable, card.timeoutMs))
+            card._showCard()
+    }
+
+    function _showCard() {
         body.opacity = 0
         body.anchors.topMargin = Theme.spaceLg
         card.visible = true
         card.place()
         slideIn.restart()
-        hideTimer.restart()
         announcer.Accessible.announce(card.heading + ". " + card.message)
     }
 
     function dismiss() {
         hideTimer.stop()
         card.visible = false
+        if (card._desktop) card._desktop.dismiss(card._key)
     }
 
     // Bottom-right of the work area of the anchor window's screen, a margin in from each edge. Runs
@@ -91,9 +106,21 @@ Window {
     Connections {
         target: Application
         function onStateChanged() {
-            if (card.hideWhenAppActive && card.visible && Application.state === Qt.ApplicationActive)
+            if (card.hideWhenAppActive && Application.state === Qt.ApplicationActive)
                 card.dismiss()
         }
+    }
+
+    Connections {
+        target: card._desktop
+        function onPressed(key, button) {
+            if (key !== card._key) return
+            card.dismiss()
+            if (button === "primary") card.primaryClicked()
+            else if (button === "secondary") card.secondaryClicked()
+            else card.clicked()
+        }
+        function onRefused(key) { if (key === card._key) card._showCard() }
     }
 
     Timer {

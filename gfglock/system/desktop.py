@@ -10,12 +10,19 @@
 #   caps_lock_on()
 #   keep_awake(on)         no sleep while a run goes on
 #   SessionWatcher(call)   calls back when the screen locks, the user signs out, or the PC goes to sleep
+#   desktop_notices(parent)  the desktop's own notifications; None on Windows, where the app shows its card
 #   QuitSignals(quit)      closes the app the usual way when the system asks it to end
 # Unlike the rest of the package, these may use Qt: only the window needs them.
 
 from __future__ import annotations
 
 import sys
+from typing import Any
+
+from PySide6.QtCore import QCoreApplication, QObject
+
+from gfglock.config.defaults import AppInfo
+from gfglock.utils.helpers import resource_path
 
 if sys.platform == "win32":
     from gfglock.system.desktop_windows import (CHOOSES_APPS, QuitSignals, SessionWatcher, animations_on, caps_lock_on, choose_app,
@@ -25,6 +32,18 @@ else:
     from gfglock.system.desktop_linux import (CHOOSES_APPS, QuitSignals, SessionWatcher, animations_on, caps_lock_on, choose_app,
                                               keep_awake, open_apart, open_path, print_file, show_in_folder,
                                               system_theme)
+    from gfglock.system.notices_linux import DesktopNotices
 
 __all__ = ["CHOOSES_APPS", "QuitSignals", "SessionWatcher", "animations_on", "caps_lock_on", "choose_app", "keep_awake",
-           "open_apart", "open_path", "print_file", "show_in_folder", "system_theme"]
+           "desktop_notices", "open_apart", "open_path", "print_file", "show_in_folder", "system_theme"]
+
+
+def desktop_notices(parent: QObject) -> Any:
+    if sys.platform == "win32":
+        return None
+    notices = DesktopNotices(AppInfo.APP_NAME, "gfglock",
+                             resource_path("gfglock/assets/icons/Square44x44Logo.targetsize-256.png"), parent)
+    app = QCoreApplication.instance()
+    if app is not None:
+        app.aboutToQuit.connect(notices.stop)
+    return notices

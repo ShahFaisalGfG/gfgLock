@@ -343,7 +343,7 @@ AppWindow {
                            "It hasn't been used for a while.",
                            extendText, "Lock now")
         }
-        function onChanged() { if (vaultCard.visible && !vaultsController.isOpen(vaultCard.vaultId)) vaultCard.dismiss() }
+        function onChanged() { if (vaultCard.showing && !vaultsController.isOpen(vaultCard.vaultId)) vaultCard.dismiss() }
     }
 
     AppDialog {

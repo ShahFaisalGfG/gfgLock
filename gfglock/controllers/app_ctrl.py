@@ -10,7 +10,7 @@ from gfglock.core import passwords
 from gfglock.core.file_ops import ENCRYPTED_EXTS
 from gfglock.services import notifier
 from gfglock.system import FILE_MANAGER, ON_WINDOWS, SYSTEM_NAME, TRASH
-from gfglock.system.desktop import animations_on, caps_lock_on, system_theme
+from gfglock.system.desktop import animations_on, caps_lock_on, desktop_notices, system_theme
 from gfglock.utils.settings import load_settings, take_read_error
 
 _SETTINGS_RESET = "Your preferences file couldn't be read, so the defaults are in use."
@@ -34,6 +34,7 @@ class AppController(QObject):
         raw = load_settings().get("theme", "system")
         self._theme = system_theme() if raw == "system" else raw
         self._animations = animations_on()
+        self._desktop_notices = desktop_notices(self)
         self._notifications = notifier.notifications()
 
     # ── Properties ──────────────────────────────────────────────────────────
@@ -47,6 +48,11 @@ class AppController(QObject):
     def animations(self) -> bool:
         """False while the system's animations are turned off (Theme.motion follows it)."""
         return self._animations
+
+    @Property(QObject, constant=True)
+    def desktopNotices(self) -> QObject | None:
+        """The desktop's own notifications, which NotificationCard.qml uses on Linux; None on Windows."""
+        return self._desktop_notices
 
     @Property(bool, constant=True)
     def onWindows(self) -> bool:
